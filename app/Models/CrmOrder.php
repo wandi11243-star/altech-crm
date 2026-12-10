@@ -55,45 +55,71 @@ class CrmOrder extends Model
         return $full ? array_replace($this->details ?? [], $record) : $record;
     }
 
+    /** Ganti seluruh isi tabel (seeder & migrasi). Dari aplikasi gunakan applyChanges. */
     public static function replaceOrders(array $orders): void
     {
         $existing = static::query()->with('items')->get()->keyBy('id');
-        $columns = array_flip(self::COLUMNS);
 
         foreach (array_values($orders) as $position => $order) {
-            $row = array_intersect_key($order, $columns);
-            $row += ['proyek' => null, 'ppnRate' => null];
-            $row['ppn'] = (int) ! empty($order['ppn']);
-            $row['position'] = $position;
-            $details = array_diff_key($order, $columns, ['items' => true]);
-            $row['details'] = json_encode($details, JSON_THROW_ON_ERROR);
-            $items = array_values($order['items'] ?? []);
-            $current = $existing->pull($row['id']);
-
-            if ($current) {
-                $same = array_diff_key($current->getAttributes(), ['details' => true]) == array_diff_key($row, ['details' => true])
-                    && $current->details == $details
-                    && $current->items->map(fn ($i) => $i->toRecord())->all() == array_map(fn ($i) => CrmOrderItem::normalize($i), $items);
-                if ($same) {
-                    continue;
-                }
-                static::query()->whereKey($row['id'])->update($row);
-                CrmOrderItem::query()->where('order_id', $row['id'])->delete();
-            } else {
-                static::query()->insert($row);
-            }
-
-            $rows = [];
-            foreach ($items as $index => $item) {
-                $rows[] = ['order_id' => $row['id'], 'position' => $index] + CrmOrderItem::normalize($item);
-            }
-            foreach (array_chunk($rows, 100) as $batch) {
-                CrmOrderItem::query()->insert($batch);
-            }
+            static::write($order, $position, $existing->pull($order['id']));
         }
 
         foreach ($existing->keys()->chunk(200) as $removed) {
             static::query()->whereIn('id', $removed)->delete();
+        }
+    }
+
+    /** Hanya menyentuh order yang disebut; sisanya tetap utuh. Order baru ditaruh paling atas. */
+    public static function applyChanges(array $put, array $remove): void
+    {
+        if ($remove) {
+            static::query()->whereIn('id', $remove)->delete();
+        }
+
+        $ids = array_column($put, 'id');
+        $added = count($put) - static::query()->whereIn('id', $ids)->count();
+        if ($added > 0) {
+            static::query()->increment('position', $added);
+        }
+
+        $existing = static::query()->with('items')->whereIn('id', $ids)->get()->keyBy('id');
+        $top = 0;
+        foreach ($put as $order) {
+            $current = $existing->get($order['id']);
+            static::write($order, $current ? (int) $current->position : $top++, $current);
+        }
+    }
+
+    private static function write(array $order, int $position, ?self $current): void
+    {
+        $columns = array_flip(self::COLUMNS);
+        $row = array_intersect_key($order, $columns);
+        $row += ['proyek' => null, 'ppnRate' => null];
+        $row['ppn'] = (int) ! empty($order['ppn']);
+        $row['position'] = $position;
+        $details = array_diff_key($order, $columns, ['items' => true]);
+        $row['details'] = json_encode($details, JSON_THROW_ON_ERROR);
+        $items = array_values($order['items'] ?? []);
+
+        if ($current) {
+            $same = array_diff_key($current->getAttributes(), ['details' => true]) == array_diff_key($row, ['details' => true])
+                && $current->details == $details
+                && $current->items->map(fn ($i) => $i->toRecord())->all() == array_map(fn ($i) => CrmOrderItem::normalize($i), $items);
+            if ($same) {
+                return;
+            }
+            static::query()->whereKey($row['id'])->update($row);
+            CrmOrderItem::query()->where('order_id', $row['id'])->delete();
+        } else {
+            static::query()->insert($row);
+        }
+
+        $rows = [];
+        foreach ($items as $index => $item) {
+            $rows[] = ['order_id' => $row['id'], 'position' => $index] + CrmOrderItem::normalize($item);
+        }
+        foreach (array_chunk($rows, 100) as $batch) {
+            CrmOrderItem::query()->insert($batch);
         }
     }
 }

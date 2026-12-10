@@ -31,9 +31,7 @@ class CrmDemoController extends Controller
             $state['products'] = CrmProduct::query()->orderBy('position')->get(CrmProduct::FIELDS)->toArray();
 
             $state['customers'] = CrmCustomer::snapshot();
-            $state['orders'] = CrmOrder::snapshot();
-            $state['invoices'] = CrmInvoice::snapshot();
-            $state['payments'] = CrmPayment::snapshot();
+            // Order, invoice, dan pembayaran tidak ikut di sini; diambil lewat /demo/records.
 
             return [$row, $state];
         });
@@ -92,41 +90,52 @@ class CrmDemoController extends Controller
             'state.customers.*.grup' => ['nullable', 'string', 'max:255'],
             'state.customers.*.limit' => ['nullable', 'integer', 'min:0'],
             'state.customers.*.top' => ['nullable', 'integer', 'between:0,2147483647'],
-            'state.orders' => ['sometimes', 'array', 'list'],
-            'state.orders.*.id' => ['required', 'string', 'max:64', 'distinct:ignore_case'],
-            'state.orders.*.no' => ['required', 'string', 'max:64', 'distinct:ignore_case'],
-            'state.orders.*.cust' => ['required', 'string', 'max:64'],
-            'state.orders.*.sales' => ['nullable', 'string', 'max:64'],
-            'state.orders.*.tgl' => ['required', 'date_format:Y-m-d'],
-            'state.orders.*.status' => ['required', 'in:baru,disetujui,surat_jalan,dikirim,selesai'],
-            'state.orders.*.bayar' => ['nullable', 'string', 'max:32'],
-            'state.orders.*.proyek' => ['nullable', 'string', 'max:255'],
-            'state.orders.*.ppnRate' => ['nullable', 'integer', 'between:0,100'],
-            'state.orders.*.items' => ['required', 'array', 'list'],
-            'state.orders.*.items.*.sku' => ['nullable', 'string', 'max:150'],
-            'state.orders.*.items.*.q' => ['required', 'integer', 'between:0,2147483647'],
-            'state.orders.*.items.*.list' => ['nullable', 'integer', 'min:0'],
-            'state.orders.*.items.*.d' => ['nullable', 'numeric', 'between:0,100'],
-            'state.orders.*.items.*.h' => ['required', 'integer', 'min:0'],
-            'state.invoices' => ['sometimes', 'array', 'list'],
-            'state.invoices.*.id' => ['required', 'string', 'max:64', 'distinct:ignore_case'],
-            'state.invoices.*.cust' => ['required', 'string', 'max:64'],
-            'state.invoices.*.order' => ['nullable', 'string', 'max:64'],
-            'state.invoices.*.jumlah' => ['required', 'integer', 'min:0'],
-            'state.invoices.*.sisa' => ['required', 'integer', 'min:0'],
-            'state.invoices.*.jto' => ['nullable', 'date_format:Y-m-d'],
-            'state.invoices.*.giro' => ['nullable', 'date_format:Y-m-d'],
-            'state.invoices.*.status' => ['required', 'in:belum,sebagian,lunas'],
-            'state.payments' => ['sometimes', 'array', 'list'],
-            'state.payments.*.id' => ['required', 'string', 'max:64', 'distinct:ignore_case'],
-            'state.payments.*.cust' => ['required', 'string', 'max:64'],
-            'state.payments.*.inv' => ['nullable', 'string', 'max:64'],
-            'state.payments.*.tgl' => ['required', 'date_format:Y-m-d'],
-            'state.payments.*.jumlah' => ['required', 'integer', 'min:0'],
-            'state.payments.*.metode' => ['nullable', 'string', 'max:64'],
-            'state.payments.*.diterima' => ['nullable', 'string', 'max:64'],
-            'state.payments.*.status' => ['required', 'in:pending,verified'],
-            'state.payments.*.verifiedBy' => ['nullable', 'string', 'max:64'],
+            // Daftar utuh dari tab versi lama ditolak supaya tidak ada perubahan yang hilang diam-diam.
+            'state.orders' => ['prohibited'],
+            'state.invoices' => ['prohibited'],
+            'state.payments' => ['prohibited'],
+            'changes' => ['sometimes', 'array'],
+            'changes.orders.remove' => ['sometimes', 'array', 'list'],
+            'changes.orders.remove.*' => ['required', 'string', 'max:64'],
+            'changes.invoices.remove' => ['sometimes', 'array', 'list'],
+            'changes.invoices.remove.*' => ['required', 'string', 'max:64'],
+            'changes.payments.remove' => ['sometimes', 'array', 'list'],
+            'changes.payments.remove.*' => ['required', 'string', 'max:64'],
+            'changes.orders.put' => ['sometimes', 'array', 'list'],
+            'changes.orders.put.*.id' => ['required', 'string', 'max:64', 'distinct:ignore_case'],
+            'changes.orders.put.*.no' => ['required', 'string', 'max:64', 'distinct:ignore_case'],
+            'changes.orders.put.*.cust' => ['required', 'string', 'max:64'],
+            'changes.orders.put.*.sales' => ['nullable', 'string', 'max:64'],
+            'changes.orders.put.*.tgl' => ['required', 'date_format:Y-m-d'],
+            'changes.orders.put.*.status' => ['required', 'in:baru,disetujui,surat_jalan,dikirim,selesai,batal'],
+            'changes.orders.put.*.bayar' => ['nullable', 'string', 'max:32'],
+            'changes.orders.put.*.proyek' => ['nullable', 'string', 'max:255'],
+            'changes.orders.put.*.ppnRate' => ['nullable', 'integer', 'between:0,100'],
+            'changes.orders.put.*.items' => ['required', 'array', 'list'],
+            'changes.orders.put.*.items.*.sku' => ['nullable', 'string', 'max:150'],
+            'changes.orders.put.*.items.*.q' => ['required', 'integer', 'between:0,2147483647'],
+            'changes.orders.put.*.items.*.list' => ['nullable', 'integer', 'min:0'],
+            'changes.orders.put.*.items.*.d' => ['nullable', 'numeric', 'between:0,100'],
+            'changes.orders.put.*.items.*.h' => ['required', 'integer', 'min:0'],
+            'changes.invoices.put' => ['sometimes', 'array', 'list'],
+            'changes.invoices.put.*.id' => ['required', 'string', 'max:64', 'distinct:ignore_case'],
+            'changes.invoices.put.*.cust' => ['required', 'string', 'max:64'],
+            'changes.invoices.put.*.order' => ['nullable', 'string', 'max:64'],
+            'changes.invoices.put.*.jumlah' => ['required', 'integer', 'min:0'],
+            'changes.invoices.put.*.sisa' => ['required', 'integer', 'min:0'],
+            'changes.invoices.put.*.jto' => ['nullable', 'date_format:Y-m-d'],
+            'changes.invoices.put.*.giro' => ['nullable', 'date_format:Y-m-d'],
+            'changes.invoices.put.*.status' => ['required', 'in:belum,sebagian,lunas'],
+            'changes.payments.put' => ['sometimes', 'array', 'list'],
+            'changes.payments.put.*.id' => ['required', 'string', 'max:64', 'distinct:ignore_case'],
+            'changes.payments.put.*.cust' => ['required', 'string', 'max:64'],
+            'changes.payments.put.*.inv' => ['nullable', 'string', 'max:64'],
+            'changes.payments.put.*.tgl' => ['required', 'date_format:Y-m-d'],
+            'changes.payments.put.*.jumlah' => ['required', 'integer', 'min:0'],
+            'changes.payments.put.*.metode' => ['nullable', 'string', 'max:64'],
+            'changes.payments.put.*.diterima' => ['nullable', 'string', 'max:64'],
+            'changes.payments.put.*.status' => ['required', 'in:pending,verified'],
+            'changes.payments.put.*.verifiedBy' => ['nullable', 'string', 'max:64'],
             'state.products' => ['sometimes', 'array', 'list'],
             'state.products.*.id' => ['required', 'string', 'max:64', 'distinct:ignore_case'],
             'state.products.*.sku' => ['required', 'string', 'max:150', 'distinct:ignore_case'],
@@ -139,19 +148,17 @@ class CrmDemoController extends Controller
             'state.products.*.harga' => ['required', 'integer', 'min:0'],
             'state.products.*.stok' => ['required', 'integer', 'between:-2147483648,2147483647'],
             'state.products.*.min' => ['required', 'integer', 'between:0,2147483647'],
-        ]);
+        ], ['prohibited' => 'Aplikasi sudah diperbarui. Muat ulang halaman.']);
         $state = $request->input('state');
         $products = $state['products'] ?? null;
         $customers = $state['customers'] ?? null;
-        $orders = $state['orders'] ?? null;
-        $invoices = $state['invoices'] ?? null;
-        $payments = $state['payments'] ?? null;
+        $changes = $request->input('changes') ?? [];
         unset($state['products'], $state['customers'], $state['orders'], $state['invoices'], $state['payments']);
         $state['me'] = null;
         $state['users'] = DB::table('users')->whereNotNull('crm_id')
             ->get(['crm_id as id', 'username as user', 'name as nama', 'role'])->all();
 
-        DB::transaction(function () use ($data, $state, $products, $customers, $orders, $invoices, $payments) {
+        DB::transaction(function () use ($data, $state, $products, $customers, $changes) {
             $updated = DB::table('crm_demo_states')
                 ->where('id', 1)
                 ->where('version', $data['version'])
@@ -167,20 +174,30 @@ class CrmDemoController extends Controller
             if ($customers !== null) {
                 CrmCustomer::replaceCustomers($customers);
             }
-            if ($orders !== null) {
-                CrmOrder::replaceOrders($orders);
-            }
-            if ($invoices !== null) {
-                CrmInvoice::replaceAll($invoices);
-            }
-            if ($payments !== null) {
-                CrmPayment::replaceAll($payments);
-            }
-            if ($invoices !== null || $payments !== null) {
-                CrmInvoice::recalculate();
-            }
+            $this->applyRecordChanges($changes);
         });
 
         return response()->json(['version' => $data['version'] + 1]);
+    }
+
+    private function applyRecordChanges(array $changes): void
+    {
+        $put = fn (string $type) => $changes[$type]['put'] ?? [];
+        $remove = fn (string $type) => $changes[$type]['remove'] ?? [];
+
+        CrmOrder::applyChanges($put('orders'), $remove('orders'));
+
+        // Invoice yang sisanya perlu dihitung ulang, termasuk pemilik lama pembayaran yang diubah/dihapus.
+        $touched = CrmPayment::query()
+            ->whereIn('id', array_merge(array_column($put('payments'), 'id'), $remove('payments')))
+            ->pluck('inv')->all();
+        $touched = array_merge($touched, array_column($put('payments'), 'inv'), array_column($put('invoices'), 'id'));
+
+        CrmInvoice::applyChanges($put('invoices'), $remove('invoices'));
+        CrmPayment::applyChanges($put('payments'), $remove('payments'));
+
+        if ($touched = array_values(array_unique(array_filter($touched)))) {
+            CrmInvoice::recalculate($touched);
+        }
     }
 }

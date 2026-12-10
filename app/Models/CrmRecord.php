@@ -44,27 +44,19 @@ abstract class CrmRecord extends Model
         return static::query()->orderBy('position')->get()->map(fn (self $r) => $r->toRecord())->all();
     }
 
+    /** Ganti seluruh isi tabel (seeder & migrasi). Dari aplikasi gunakan applyChanges. */
     public static function replaceAll(array $records): void
     {
         $existing = static::query()->get()->keyBy('id');
-        $columns = array_flip(static::columns());
         $insert = [];
 
         foreach (array_values($records) as $position => $record) {
-            $row = static::normalizeRow(array_intersect_key($record, $columns) + array_fill_keys(static::columns(), null));
-            $row['position'] = $position;
-            $details = array_diff_key($record, $columns);
-            $row['details'] = json_encode($details, JSON_THROW_ON_ERROR);
-            $current = $existing->pull($row['id']);
+            $current = $existing->pull($record['id']);
 
-            if (! $current) {
-                $insert[] = $row;
+            if ($current) {
+                static::updateIfChanged($current, $record, $position);
             } else {
-                $same = array_diff_key($current->getAttributes(), ['details' => true]) == array_diff_key($row, ['details' => true])
-                    && $current->details == $details;
-                if (! $same) {
-                    static::query()->whereKey($row['id'])->update($row);
-                }
+                $insert[] = static::toRow($record, $position);
             }
         }
 
@@ -73,6 +65,53 @@ abstract class CrmRecord extends Model
         }
         foreach (array_chunk($insert, 50) as $batch) {
             static::query()->insert($batch);
+        }
+    }
+
+    /** Hanya menyentuh data yang disebut; sisanya tetap utuh. Data baru ditaruh paling atas. */
+    public static function applyChanges(array $put, array $remove): void
+    {
+        if ($remove) {
+            static::query()->whereIn('id', $remove)->delete();
+        }
+
+        $ids = array_column($put, 'id');
+        $added = count($put) - static::query()->whereIn('id', $ids)->count();
+        if ($added > 0) {
+            static::query()->increment('position', $added);
+        }
+
+        $existing = static::query()->whereIn('id', $ids)->get()->keyBy('id');
+        $top = 0;
+        foreach ($put as $record) {
+            $current = $existing->get($record['id']);
+
+            if ($current) {
+                static::updateIfChanged($current, $record, (int) $current->position);
+            } else {
+                static::query()->insert(static::toRow($record, $top++));
+            }
+        }
+    }
+
+    private static function toRow(array $record, int $position): array
+    {
+        $columns = array_flip(static::columns());
+        $row = static::normalizeRow(array_intersect_key($record, $columns) + array_fill_keys(static::columns(), null));
+        $row['position'] = $position;
+        $row['details'] = json_encode(array_diff_key($record, $columns), JSON_THROW_ON_ERROR);
+
+        return $row;
+    }
+
+    private static function updateIfChanged(self $current, array $record, int $position): void
+    {
+        $row = static::toRow($record, $position);
+        $same = array_diff_key($current->getAttributes(), ['details' => true]) == array_diff_key($row, ['details' => true])
+            && $current->details == array_diff_key($record, array_flip(static::columns()));
+
+        if (! $same) {
+            static::query()->whereKey($row['id'])->update($row);
         }
     }
 }

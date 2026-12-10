@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\CrmInvoice;
+use App\Models\CrmOrder;
+use App\Models\CrmPayment;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -16,7 +19,7 @@ class CrmDemoTest extends TestCase
         $this->getJson('/demo/reports/analysis?section=brand')->assertForbidden();
 
         $this->postJson('/demo/login', ['username' => 'owner1', 'password' => 'AltechDemo123!'])->assertNoContent();
-        $state = $this->getJson('/demo')->json('state');
+        $state = $this->demoState();
         $shipped = collect($state['orders'])->whereIn('status', ['dikirim', 'selesai']);
         $items = $shipped->flatMap(fn ($order) => $order['items']);
         $sum = fn ($rows) => $rows->sum(fn ($item) => $item['q'] * $item['h']);
@@ -49,7 +52,7 @@ class CrmDemoTest extends TestCase
         $this->getJson('/demo/alerts')->assertForbidden();
 
         $this->postJson('/demo/login', ['username' => 'owner1', 'password' => 'AltechDemo123!'])->assertNoContent();
-        $state = $this->getJson('/demo')->json('state');
+        $state = $this->demoState();
         $waiting = collect($state['orders'])->where('status', 'baru');
         $pending = collect($state['payments'])->where('status', 'pending');
         $owner = $this->getJson('/demo/alerts')->assertOk()
@@ -204,7 +207,7 @@ class CrmDemoTest extends TestCase
         $this->getJson('/demo/reports/finance')->assertForbidden();
 
         $this->postJson('/demo/login', ['username' => 'owner1', 'password' => 'AltechDemo123!'])->assertNoContent();
-        $state = $this->getJson('/demo')->json('state');
+        $state = $this->demoState();
         $orders = collect($state['orders']);
         $payments = collect($state['payments']);
         $shipped = $orders->whereIn('status', ['dikirim', 'selesai']);
@@ -238,22 +241,115 @@ class CrmDemoTest extends TestCase
         $this->getJson('/demo/reports/finance')->assertForbidden();
     }
 
-    public function test_saving_a_payment_updates_the_invoice_balance(): void
+    public function test_login_data_leaves_out_orders_invoices_and_payments(): void
+    {
+        $this->seed();
+        $this->postJson('/demo/login', ['username' => 'owner1', 'password' => 'AltechDemo123!'])->assertNoContent();
+
+        $this->getJson('/demo')->assertOk()
+            ->assertJsonStructure(['state' => ['products', 'customers', 'quotes', 'sjs']])
+            ->assertJsonMissingPath('state.orders')
+            ->assertJsonMissingPath('state.invoices')
+            ->assertJsonMissingPath('state.payments');
+    }
+
+    public function test_records_api_returns_what_a_screen_needs_with_complete_invoices(): void
+    {
+        $this->seed();
+        $this->getJson('/demo/records?active=1')->assertForbidden();
+        $this->postJson('/demo/login', ['username' => 'owner1', 'password' => 'AltechDemo123!'])->assertNoContent();
+        $all = $this->demoState();
+        $ids = fn ($rows) => collect($rows)->pluck('id')->sort()->values()->all();
+
+        $active = $this->getJson('/demo/records?active=1')->assertOk()->json();
+        $running = collect($all['orders'])->whereIn('status', ['baru', 'disetujui', 'surat_jalan', 'dikirim']);
+        $this->assertEmpty(array_diff($running->pluck('id')->all(), $ids($active['orders'])));
+        $this->assertEmpty(array_diff($ids(collect($all['invoices'])->where('sisa', '>', 0)), $ids($active['invoices'])));
+        $this->assertEmpty(array_diff($ids(collect($all['payments'])->where('status', 'pending')), $ids($active['payments'])));
+        $this->assertLessThan(count($all['orders']), count($active['orders']));
+        $this->assertInvoicesComplete($active, $all);
+
+        $customer = $all['invoices'][0]['cust'];
+        $history = $this->getJson("/demo/records?customer=$customer")->assertOk()->json();
+        $this->assertEmpty(array_diff($ids(collect($all['orders'])->where('cust', $customer)), $ids($history['orders'])));
+        $this->assertInvoicesComplete($history, $all);
+
+        $invoice = $all['invoices'][0];
+        $one = $this->getJson("/demo/records?orders[]={$invoice['order']}")->assertOk()->assertJsonCount(1, 'orders')->json();
+        $this->assertContains($invoice['id'], $ids($one['invoices']));
+        $this->assertInvoicesComplete($one, $all);
+
+        $payment = collect($all['payments'])->firstWhere('visit', '!=', null);
+        $this->assertNotNull($payment, 'Data contoh harus punya pembayaran dari kunjungan.');
+        $visit = $this->getJson("/demo/records?visit={$payment['visit']}")->assertOk()->json();
+        $this->assertContains($payment['id'], $ids($visit['payments']));
+        $this->assertInvoicesComplete($visit, $all);
+
+        $this->getJson('/demo/records')->assertOk()->assertExactJson(['orders' => [], 'invoices' => [], 'payments' => []]);
+        $this->getJson('/demo/records?since=kemarin')->assertUnprocessable();
+    }
+
+    public function test_saving_changes_only_touches_the_records_that_were_sent(): void
     {
         $this->seed();
         $this->postJson('/demo/login', ['username' => 'owner1', 'password' => 'AltechDemo123!'])->assertNoContent();
         $data = $this->getJson('/demo')->json();
-        $invoice = collect($data['state']['invoices'])->firstWhere('sisa', '>', 0);
-        $payments = $data['state']['payments'];
-        $payments[] = ['id' => 'p-test', 'cust' => $invoice['cust'], 'inv' => $invoice['id'], 'tgl' => now()->toDateString(),
-            'jumlah' => $invoice['sisa'], 'metode' => 'transfer', 'diterima' => 'u-rudi', 'status' => 'verified'];
-
         $state = $data['state'];
-        unset($state['products'], $state['customers'], $state['orders'], $state['invoices']);
-        $state['payments'] = $payments;
-        $this->putJson('/demo', ['version' => $data['version'], 'state' => $state])->assertOk();
+        unset($state['products'], $state['customers']);
+        $before = $this->demoState();
 
+        $changed = collect($before['orders'])->firstWhere('status', 'baru');
+        $changed['status'] = 'batal';
+        $added = array_replace($before['orders'][0], ['id' => 'o-test', 'no' => 'SO-TEST', 'status' => 'disetujui']);
+
+        $this->putJson('/demo', ['version' => $data['version'], 'state' => $state, 'changes' => [
+            'orders' => ['put' => [$added, $changed], 'remove' => []],
+        ]])->assertOk();
+
+        $after = CrmOrder::snapshot();
+        $this->assertCount(count($before['orders']) + 1, $after);
+        $this->assertSame('o-test', $after[0]['id']);
+        $this->assertDatabaseHas('crm_orders', ['id' => $changed['id'], 'status' => 'batal']);
+        $this->assertDatabaseCount('crm_invoices', count($before['invoices']));
+        $this->assertDatabaseCount('crm_payments', count($before['payments']));
+        $untouched = fn (array $orders) => collect($orders)->whereNotIn('id', [$changed['id'], 'o-test'])->values()->all();
+        $this->assertEquals($untouched($before['orders']), $untouched(json_decode(json_encode($after), true)));
+    }
+
+    public function test_saving_and_rejecting_a_payment_updates_the_invoice_balance(): void
+    {
+        $this->seed();
+        $this->postJson('/demo/login', ['username' => 'owner1', 'password' => 'AltechDemo123!'])->assertNoContent();
+        $data = $this->getJson('/demo')->json();
+        $state = $data['state'];
+        unset($state['products'], $state['customers']);
+        $invoice = collect(CrmInvoice::snapshot())->firstWhere('sisa', '>', 0);
+        $payment = ['id' => 'p-test', 'cust' => $invoice['cust'], 'inv' => $invoice['id'], 'tgl' => now()->toDateString(),
+            'jumlah' => $invoice['sisa'], 'metode' => 'transfer', 'diterima' => 'u-rudi', 'status' => 'verified'];
+        $count = CrmPayment::query()->count();
+
+        $this->putJson('/demo', ['version' => $data['version'], 'state' => $state,
+            'changes' => ['payments' => ['put' => [$payment]]]])->assertOk();
         $this->assertDatabaseHas('crm_invoices', ['id' => $invoice['id'], 'sisa' => 0, 'status' => 'lunas']);
+        $this->assertDatabaseCount('crm_payments', $count + 1);
+
+        $this->putJson('/demo', ['version' => $data['version'] + 1, 'state' => $state,
+            'changes' => ['payments' => ['remove' => ['p-test']]]])->assertOk();
+        $this->assertDatabaseHas('crm_invoices', ['id' => $invoice['id'], 'sisa' => $invoice['sisa']]);
+        $this->assertDatabaseCount('crm_payments', $count);
+    }
+
+    public function test_full_record_lists_from_an_outdated_tab_are_rejected(): void
+    {
+        $this->seed();
+        $this->postJson('/demo/login', ['username' => 'owner1', 'password' => 'AltechDemo123!'])->assertNoContent();
+        $data = $this->getJson('/demo')->json();
+        $state = $data['state'];
+        $state['orders'] = [CrmOrder::snapshot()[0]];
+
+        $this->putJson('/demo', ['version' => $data['version'], 'state' => $state])
+            ->assertUnprocessable()->assertJsonValidationErrors('state.orders');
+        $this->assertDatabaseCount('crm_orders', 31);
     }
 
     public function test_demo_changes_persist_across_roles_and_reject_stale_writes(): void
@@ -283,5 +379,29 @@ class CrmDemoTest extends TestCase
         $this->postJson('/demo/logout')->assertNoContent();
         $this->postJson('/demo/login', ['username' => 'owner2', 'password' => 'AltechDemo123!'])->assertNoContent();
         $this->getJson('/demo')->assertJsonPath('state.customers.0.nama', 'Pelanggan Demo Batam');
+    }
+
+    /** Data login ditambah order, invoice, dan pembayaran langsung dari database. */
+    private function demoState(): array
+    {
+        return $this->getJson('/demo')->json('state') + json_decode(json_encode([
+            'orders' => CrmOrder::snapshot(),
+            'invoices' => CrmInvoice::snapshot(),
+            'payments' => CrmPayment::snapshot(),
+        ]), true);
+    }
+
+    /** Setiap invoice yang dikirim harus disertai order dan seluruh pembayarannya. */
+    private function assertInvoicesComplete(array $records, array $all): void
+    {
+        $orders = array_column($records['orders'], 'id');
+        $payments = array_column($records['payments'], 'id');
+
+        foreach ($records['invoices'] as $invoice) {
+            $this->assertContains($invoice['order'], $orders);
+            foreach (collect($all['payments'])->where('inv', $invoice['id']) as $payment) {
+                $this->assertContains($payment['id'], $payments);
+            }
+        }
     }
 }

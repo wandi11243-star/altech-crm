@@ -144,14 +144,17 @@ function navigateTo(button) {
     const destination = button.dataset.nav;
     const main = $('#main');
     const request = ++navigationRequest;
+    moduleRequest++;
     main.setAttribute('aria-busy', 'true');
-    main.innerHTML = `<div role="status" class="flex items-center gap-3 rounded-xl border border-line bg-paper p-4 text-sm text-slate"><span aria-hidden="true" class="h-4 w-4 rounded-full border-2 border-line border-t-blue motion-safe:animate-spin"></span>Memuat ${esc(button.textContent.trim())}...</div>`;
+    main.innerHTML = loadingBox(`Memuat ${esc(button.textContent.trim())}...`);
     $('#drawer').classList.add('hidden');
 
     requestAnimationFrame(() => requestAnimationFrame(() => {
         if (request !== navigationRequest) return;
         route = destination;
         tab = '';
+        sjPage = 1;
+        resetRecords();
         try {
             render();
             window.scrollTo(0, 0);
@@ -188,7 +191,7 @@ function render(){
   <div id="drawer" class="md:hidden fixed inset-0 z-40 hidden"><div class="absolute inset-0 bg-black/40" onclick="$('#drawer').classList.add('hidden')"></div>
     <div class="absolute left-0 top-0 bottom-0 w-72 bg-deep text-white py-3 overflow-y-auto"><div class="px-5 pb-3">${LOGOIMG('h-9 p-1.5')}</div>${navHTML(items,true)}
     </div></div>`;
-  $('[data-nav]').forEach(button=>button.onclick=()=>navigateTo(button));
+  $$('[data-nav]').forEach(button=>button.onclick=()=>navigateTo(button));
   const mb=$('#mBtn');if(mb)mb.onclick=()=>$('#drawer').classList.remove('hidden');
   renderModule();
 }
@@ -238,7 +241,25 @@ const td=(x,c='')=>`<td class="px-4 py-2.5 ${c}">${x}</td>`;
 const empty=t=>`<div class="text-sm text-slate p-6 text-center bg-paper border border-dashed border-line rounded-xl">${t}</div>`;
 
 /* ===== ROUTER ===== */
-function renderModule(){const fn={dash:mDash,pelanggan:mPelanggan,kunjungan:mKunjungan,penawaran:mPenawaran,penjualan:mPenjualan,katalog:mKatalog,stok:mStok,promo:mPromo,garansi:mGaransi,suratjalan:mSuratJalan,gudang:mGudang,pengantaran:mPengantaran,piutang:mPiutang,verifikasi:mVerifikasi,keuangan:mKeuangan,target:mTarget,analisa:mAnalisa,pengaturan:mPengaturan}[route];
+const loadingBox=t=>`<div role="status" class="flex items-center gap-3 rounded-xl border border-line bg-paper p-4 text-sm text-slate"><span aria-hidden="true" class="h-4 w-4 rounded-full border-2 border-line border-t-blue motion-safe:animate-spin"></span>${t}</div>`;
+function showRetry(box,error,retry){box.innerHTML=`<div role="alert" class="rounded-xl border border-line bg-paper p-4 text-sm text-bad">${esc(error.message)} <button type="button" class="ml-2 font-semibold text-blue">Coba lagi</button></div>`;box.querySelector('button').onclick=retry;}
+/* Order, invoice, dan pembayaran yang harus tersedia sebelum menu digambar. */
+function routeNeeds(){const role=S.me.role;const running=()=>S.sjs.filter(s=>s.status!=='selesai').map(s=>s.order);
+  switch(route){
+    case 'dash':return ['gudang','checker','supir'].includes(role)?{active:true,orders:running()}:null;
+    case 'pelanggan':case 'katalog':case 'stok':return {active:true};
+    case 'gudang':return {active:true,orders:running()};
+    case 'suratjalan':return {orders:sjPageItems().map(s=>s.order)};
+    case 'pengantaran':return {orders:deliveryTrips(role).flatMap(([,group])=>group.map(s=>s.order))};
+    case 'kunjungan':return visitNeeds();
+  }
+  return null;}
+let moduleRequest=0;
+function renderModule(){const request=++moduleRequest,needs=routeNeeds();
+  if(!recordsReady(needs)){const main=$('#main');main.innerHTML=loadingBox('Memuat data...');
+    ensureRecords(needs).then(()=>{if(request===moduleRequest&&main.isConnected)renderModule();},error=>{if(request===moduleRequest&&main.isConnected)showRetry(main,error,renderModule);});
+    return;}
+  const fn={dash:mDash,pelanggan:mPelanggan,kunjungan:mKunjungan,penawaran:mPenawaran,penjualan:mPenjualan,katalog:mKatalog,stok:mStok,promo:mPromo,garansi:mGaransi,suratjalan:mSuratJalan,gudang:mGudang,pengantaran:mPengantaran,piutang:mPiutang,verifikasi:mVerifikasi,keuangan:mKeuangan,target:mTarget,analisa:mAnalisa,pengaturan:mPengaturan}[route];
   $('#main').innerHTML=`<div class="fade">${fn?fn(S.me.role):''}</div>`;bindActions();if(window.__after){const f=window.__after;window.__after=null;f();}}
 
 /* ===== DASHBOARD ===== */
@@ -550,9 +571,16 @@ function mGaransi(role){const list=S.claims.slice().sort((a,b)=>b.tgl.localeComp
   <p class="text-xs text-slate mt-3">Masa garansi per kategori diatur di Katalog → Kategori & Jenis. Garansi dihitung dari tanggal serah terima ke pelanggan.</p>`;}
 
 /* ===== SURAT JALAN ===== */
-function mSuratJalan(role){const list=S.sjs.slice().sort((a,b)=>b.tgl.localeCompare(a.tgl)||b.no.localeCompare(a.no));const canEdit=['owner','admin','gudang'].includes(role);
+const SJ_PER_PAGE=20;
+let sjPage=1;
+const sjLastPage=()=>Math.max(1,Math.ceil(S.sjs.length/SJ_PER_PAGE));
+function sjPageItems(){sjPage=Math.min(Math.max(1,sjPage),sjLastPage());return S.sjs.slice().sort((a,b)=>b.tgl.localeCompare(a.tgl)||b.no.localeCompare(a.no)).slice((sjPage-1)*SJ_PER_PAGE,sjPage*SJ_PER_PAGE);}
+function mSuratJalan(role){const list=sjPageItems();const canEdit=['owner','admin','gudang'].includes(role);const first=(sjPage-1)*SJ_PER_PAGE;
+  window.__after=()=>{$('#sjPager').onclick=event=>{const button=event.target.closest('button[data-page]');if(button&&!button.disabled){sjPage=Number(button.dataset.page);renderModule();}};};
+  const cols=['No SJ','Pelanggan','Kirim via','Rute','Checker','Status',''];
   return `${sTitle('Surat Jalan')}<p class="text-xs text-slate mb-3">Mode kirim <b>armada sendiri</b> (mobil + supir + trip) atau <b>ekspedisi</b> (luar kota, isi nama ekspedisi & resi). Bisa diedit langsung di sini.</p>
-  ${table(['No SJ','Pelanggan','Kirim via','Rute','Checker','Status',''],list.map(s=>{const o=ordById(s.order);return `<tr class="border-b border-line last:border-0 hover:bg-cream">${td(`<div class="font-mono text-xs">${s.no}</div><div class="text-[11px] text-slate">${o.no||''} · ${dShort(s.tgl)}</div>`)}${td(esc(cust(o.cust).nama),'font-medium')}${td(s.mode==='ekspedisi'?`<span class="text-[11px] bg-red/10 text-red rounded px-1.5 py-0.5 font-semibold">Ekspedisi</span><div class="text-[11px] text-slate">${esc(s.ekspedisi||'-')}${s.resi?' · '+esc(s.resi):''}</div>`:`${s.trip?`<span class="text-[11px] bg-navy/10 text-navy rounded px-1.5 py-0.5 font-semibold">${s.trip}</span>`:''}<div class="text-[11px] text-slate">${vehName(s.mobil)} · ${uName(s.supir)}</div>`,'text-xs')}${td(esc(s.rute),'text-xs')}${td(uName(s.checker)+(s.cek?' <span class="text-ok">✓</span>':''),'text-xs')}${td(badge(s.status))}${td(`<div class="flex gap-1 justify-end">${canEdit&&['perlu_assign','siap_muat'].includes(s.status)?sbtn('Edit','sj-edit:'+s.id):''}${sbtn('Cetak','sj-print:'+s.id)}</div>`,'text-right')}</tr>`;}).join(''),'Belum ada surat jalan.')}`;}
+  ${card(`<div class="overflow-x-auto"><table class="w-full text-sm">${TH(cols)}<tbody>${list.map(s=>{const o=ordById(s.order);return `<tr class="border-b border-line last:border-0 hover:bg-cream">${td(`<div class="font-mono text-xs">${s.no}</div><div class="text-[11px] text-slate">${o.no||''} · ${dShort(s.tgl)}</div>`)}${td(esc(cust(o.cust).nama),'font-medium')}${td(s.mode==='ekspedisi'?`<span class="text-[11px] bg-red/10 text-red rounded px-1.5 py-0.5 font-semibold">Ekspedisi</span><div class="text-[11px] text-slate">${esc(s.ekspedisi||'-')}${s.resi?' · '+esc(s.resi):''}</div>`:`${s.trip?`<span class="text-[11px] bg-navy/10 text-navy rounded px-1.5 py-0.5 font-semibold">${s.trip}</span>`:''}<div class="text-[11px] text-slate">${vehName(s.mobil)} · ${uName(s.supir)}</div>`,'text-xs')}${td(esc(s.rute),'text-xs')}${td(uName(s.checker)+(s.cek?' <span class="text-ok">✓</span>':''),'text-xs')}${td(badge(s.status))}${td(`<div class="flex gap-1 justify-end">${canEdit&&['perlu_assign','siap_muat'].includes(s.status)?sbtn('Edit','sj-edit:'+s.id):''}${sbtn('Cetak','sj-print:'+s.id)}</div>`,'text-right')}</tr>`;}).join('')||'<tr><td colspan="7" class="px-4 py-8 text-center text-slate">Belum ada surat jalan.</td></tr>'}</tbody></table></div>`,'overflow-hidden')}
+  <nav id="sjPager" aria-label="Halaman surat jalan" class="flex flex-wrap items-center justify-between gap-2 border border-line rounded-lg bg-paper mt-3 px-3 py-2 text-sm text-slate">${paginationControls(sjPage,sjLastPage(),S.sjs.length,first+1,first+list.length)}</nav>`;}
 
 /* ===== TRIP & MUATAN ===== */
 function mGudang(role){const need=S.sjs.filter(s=>s.status==='perlu_assign');const ready=S.sjs.filter(s=>s.status==='siap_muat'&&(role!=='checker'||s.checker===S.me.id));
@@ -569,9 +597,10 @@ function tripCard(group,key,role){const s0=group[0];const allCek=group.every(s=>
     <div class="flex gap-2 mt-3"><button data-act="muat-cek:${key}" class="flex-1 text-xs font-semibold ${allCek?'border border-line text-ink':'bg-blue text-white'} rounded-lg py-2">${allCek?'✓ Lihat hasil cek':'☑ Cek muatan + SN + foto'}</button><button data-act="trip-kirim:${key}" class="flex-1 text-xs font-semibold ${allCek?'bg-ok text-white':'bg-line text-slate'} rounded-lg py-2">Berangkat →</button></div></div>`;}
 
 /* ===== PENGANTARAN ===== */
-function mPengantaran(role){let list=S.sjs.filter(s=>['siap_muat','dikirim','selesai'].includes(s.status));if(role==='supir')list=list.filter(s=>s.supir===S.me.id);
+function deliveryTrips(role){let list=S.sjs.filter(s=>['siap_muat','dikirim','selesai'].includes(s.status));if(role==='supir')list=list.filter(s=>s.supir===S.me.id);
   const trips={};list.forEach(s=>{const k=s.trip||('solo-'+s.id);(trips[k]=trips[k]||[]).push(s);});
-  const ord=Object.entries(trips).sort((a,b)=>(a[1].every(s=>s.status==='selesai'))-(b[1].every(s=>s.status==='selesai'))||b[1][0].tgl.localeCompare(a[1][0].tgl)).slice(0,30);
+  return Object.entries(trips).sort((a,b)=>(a[1].every(s=>s.status==='selesai'))-(b[1].every(s=>s.status==='selesai'))||b[1][0].tgl.localeCompare(a[1][0].tgl)).slice(0,30);}
+function mPengantaran(role){const ord=deliveryTrips(role);
   return `${sTitle('Pengantaran')}<div class="grid md:grid-cols-2 gap-3">${ord.map(([k,g])=>tripDeliver(k,g,role)).join('')||empty('Belum ada pengantaran.')}</div>`;}
 function tripDeliver(tripNo,group,role){const s0=group[0];const eks=s0.mode==='ekspedisi';
   const act=eks?['owner','admin','gudang'].includes(role):['supir','owner','admin','gudang'].includes(role);
@@ -809,7 +838,30 @@ function bindActions(){paginateTables();$$('[data-act]').forEach(b=>{if(b.type==
 const reR=(m,t='ok')=>{save();closeModal();if(m)toast(m,t);render();};
 function chipAdd(key,inputId,num){const raw=$('#'+inputId).value.trim();const v=num?+raw:raw;if((num&&v>0||!num&&v)&&!S.settings[key].includes(v)){S.settings[key].push(v);if(num)S.settings[key].sort((a,b)=>a-b);save();render();}}
 function chipDel(key,arg,num){const v=num?+decodeURIComponent(arg):decodeURIComponent(arg);S.settings[key]=S.settings[key].filter(x=>x!==v);save();render();}
+/* Data yang dibaca sebuah aksi; diambil dulu bila belum ada. */
+function actionNeeds(cmd,arg){const sjOrder=()=>({orders:[sjById(arg).order]});
+  switch(cmd){
+    case 'penjualan-new':case 'order-new':case 'quote-new':case 'quote-edit':case 'quote-order':case 'stok-card':case 'trip-new':case 'plan-new':case 'visit-end':return {active:true};
+    case 'cust-view':return {active:true,customer:arg};
+    case 'order-view':return {active:true,orders:[arg]};
+    case 'order-approve':case 'order-cancel':case 'sj-create':case 'faktur':return {orders:[arg]};
+    case 'sj-print':case 'kirim-selesai':return sjOrder();
+    case 'muat-cek':case 'trip-kirim':return {orders:groupOf(arg).map(s=>s.order)};
+    case 'quote-view':return {orders:[quoteById(arg).orderId]};
+    case 'pay':case 'wa':return {invoices:[arg]};
+    case 'kas-approve':case 'kas-reject':return {payments:[arg]};
+    case 'visit-view':{const v=S.visits.find(x=>x.id===arg);return v?{active:true,visit:arg,orders:[v.orderId]}:null;}
+    case 'sn-find':{const sn=$('#snQ').value.trim().toLowerCase();const u=S.units.find(x=>x.sn.toLowerCase()===sn);return u?{orders:[sjById(u.sj).order]}:null;}
+  }
+  return null;}
+function withRecords(needs,action){
+  if(recordsReady(needs)){action();return;}
+  modal('Memuat data',`<div id="recordsLoading">${loadingBox('Memuat data...')}</div>`);const box=$('#recordsLoading');
+  // Bila dialog ditutup sebelum data datang, aksinya dibatalkan.
+  ensureRecords(needs).then(()=>{if(!box.isConnected)return;closeModal();action();},error=>{if(box.isConnected)showRetry(box,error,()=>{closeModal();withRecords(needs,action);});});}
 function handleAct(a){const i=a.indexOf(':');const cmd=i<0?a:a.slice(0,i),arg=i<0?'':a.slice(i+1);
+  withRecords(actionNeeds(cmd,arg),()=>runAct(cmd,arg));}
+function runAct(cmd,arg){
   if(visitAct(cmd,arg))return;
   switch(cmd){
     case 'go':route=arg;tab='';closeModal();render();return;
@@ -1163,6 +1215,11 @@ let KV={sales:'',date:'',range:14,hasil:'',tab:''};
 const kvSales=()=>S.me.role==='sales'?S.me.id:KV.sales;
 
 /* ---------- MODULE ---------- */
+function visitNeeds(){const from=addDays(today(),-(KV.range-1)),day=KV.date||today(),sid=kvSales();
+  const needs={active:true,orders:S.visits.filter(v=>v.orderId&&(v.tgl>=from||v.tgl===day||v.tgl===today())).map(v=>v.orderId)};
+  // Tab setoran mencocokkan janji bayar dengan pembayaran sejak tanggal kunjungannya.
+  if(tab==='setoran')needs.since=[from,...S.visits.filter(v=>v.janji&&v.janji.tgl&&(!sid||v.sales===sid)).map(v=>v.tgl)].sort()[0];
+  return needs;}
 function mKunjungan(role){if(!KV.date)KV.date=today();
   const T=role==='sales'?[['hari','Hari Ini'],['rencana','Rencana Kunjungan'],['riwayat','Riwayat Laporan'],['setoran','Tagihan & Setoran']]:[['monitor','Monitor Sales'],['rencana','Rencana Kunjungan'],['riwayat','Riwayat Laporan'],['setoran','Tagihan & Setoran'],...(role==='owner'?[['analisa','Analisa Kunjungan']]:[])];
   if(!T.some(t=>t[0]===tab))tab=T[0][0];
@@ -1497,12 +1554,111 @@ function sjPrint(sid){const sj=sjById(sid),o=ordById(sj.order),c=cust(o.cust);co
     <div style="font-size:11px;margin-top:10px">Barang telah diterima dalam keadaan baik & jumlah sesuai. Simpan surat jalan ini sebagai bukti garansi unit (SN).</div>${sign([['Kepala Gudang',uName(sj.gudang||(S.users.find(u=>u.role==='gudang')||{}).id)],['Checker',uName(sj.checker)],[sj.mode==='ekspedisi'?'Ekspedisi':'Supir',sj.mode==='ekspedisi'?(sj.ekspedisi||''):uName(sj.supir)],['Penerima',o.penerima||c.nama]])}`);}
 function fakeFoto(label,cb){modal(label,`<div class="border-2 border-dashed border-line rounded-xl p-8 text-center text-slate"><div class="text-4xl mb-2">📷</div><div class="text-sm">Ambil / pilih foto</div><input id="ff" type="file" accept="image/*" capture="environment" class="hidden"><button onclick="$('#ff').click()" class="mt-3 text-xs font-semibold bg-navy text-white rounded-lg px-3 py-2">Pilih foto</button><div id="ffn" class="text-xs text-ok mt-2"></div></div><button onclick="window.__ffcb&&window.__ffcb()" class="w-full bg-blue text-white font-semibold py-2.5 rounded-lg mt-4">Simpan (timestamp otomatis)</button>`);let fn='foto_'+Date.now()+'.jpg';$('#ff').onchange=e=>{if(e.target.files[0]){fn=e.target.files[0].name;$('#ffn').textContent='✓ '+fn;}};window.__ffcb=()=>{window.__ffcb=null;cb(fn);};}
 
+/* ===== ORDER, INVOICE, PEMBAYARAN ===== */
+/* Tidak ikut data login: diambil saat sebuah layar membutuhkannya, lalu digabung ke S. */
+const RECORD_TYPES = ['orders', 'invoices', 'payments'];
+const TOKENS_PER_REQUEST = 200;
+let savedRecords;    // per jenis: Map id → isi yang sudah ada di server
+let recordRequests;  // kebutuhan yang sedang/sudah diambil sejak pindah menu
+let readyRecords;    // kebutuhan yang datanya sudah ada di S
+let recordsGeneration = 0;
+let saveCount = 0;
+
+/* Dipanggil saat masuk dan pindah menu, supaya layar selalu memakai data terbaru. */
+function resetRecords() {
+    recordsGeneration++;
+    RECORD_TYPES.forEach(type => { S[type] = []; });
+    savedRecords = Object.fromEntries(RECORD_TYPES.map(type => [type, new Map()]));
+    recordRequests = new Map();
+    readyRecords = new Set();
+}
+
+/* needs: {active, customer, visit, since, orders: [], invoices: [], payments: []} */
+function recordTokens(needs) {
+    const tokens = [];
+    if (needs.active) tokens.push(['active', '1']);
+    ['customer', 'visit', 'since'].forEach(key => { if (needs[key]) tokens.push([key, needs[key]]); });
+    RECORD_TYPES.forEach(type => new Set((needs[type] || []).filter(Boolean)).forEach(id => tokens.push([type, id])));
+    return tokens;
+}
+
+const tokenName = ([key, value]) => key + ':' + value;
+const recordsReady = needs => !needs || recordTokens(needs).every(token => readyRecords.has(tokenName(token)));
+
+function ensureRecords(needs) {
+    const tokens = recordTokens(needs);
+    const requests = recordRequests;
+    const ready = readyRecords;
+    const missing = tokens.filter(token => !requests.has(tokenName(token)));
+
+    for (let start = 0; start < missing.length; start += TOKENS_PER_REQUEST) {
+        const batch = missing.slice(start, start + TOKENS_PER_REQUEST);
+        const request = fetchRecords(batch).then(
+            () => batch.forEach(token => ready.add(tokenName(token))),
+            error => {
+                batch.forEach(token => requests.delete(tokenName(token)));
+                throw error;
+            });
+        batch.forEach(token => requests.set(tokenName(token), request));
+    }
+
+    return Promise.all(tokens.map(token => requests.get(tokenName(token))));
+}
+
+async function fetchRecords(tokens) {
+    const generation = recordsGeneration;
+    const params = new URLSearchParams(tokens.map(([key, value]) => [RECORD_TYPES.includes(key) ? key + '[]' : key, value]));
+
+    for (;;) {
+        await saves;
+        const before = saveCount;
+        const data = await demoRequest('/demo/records?' + params);
+        if (generation !== recordsGeneration) return;
+        // Ada penyimpanan saat menunggu: jawaban ini bisa sudah basi, ambil ulang.
+        if (before === saveCount) return mergeRecords(data);
+    }
+}
+
+function mergeRecords(data) {
+    RECORD_TYPES.forEach(type => {
+        const local = new Map(S[type].map(record => [record.id, record]));
+        data[type].forEach(record => {
+            savedRecords[type].set(record.id, JSON.stringify(record));
+            const existing = local.get(record.id);
+            if (!existing) {
+                S[type].push(record);
+                return;
+            }
+            Object.keys(existing).forEach(key => delete existing[key]);
+            Object.assign(existing, record);
+        });
+    });
+}
+
+/* Hanya yang berubah yang dikirim. "remove" hanya berisi data yang pernah dimuat lalu dihapus di sini. */
+function recordChanges() {
+    const changes = {};
+    RECORD_TYPES.forEach(type => {
+        const saved = savedRecords[type];
+        const removed = new Set(saved.keys());
+        const put = [];
+        S[type].forEach(record => {
+            removed.delete(record.id);
+            const json = JSON.stringify(record);
+            if (saved.get(record.id) === json) return;
+            saved.set(record.id, json);
+            readyRecords.add(tokenName([type, record.id]));
+            put.push(JSON.parse(json));
+        });
+        removed.forEach(id => saved.delete(id));
+        if (put.length || removed.size) changes[type] = {put, remove: [...removed]};
+    });
+    return changes;
+}
+
 let version = 0;
 let savedProducts;
 let savedCustomers;
-let savedOrders;
-let savedInvoices;
-let savedPayments;
 let saves = Promise.resolve();
 let saveFailed = false;
 
@@ -1531,13 +1687,7 @@ async function load() {
     version = result.version || 0;
     savedProducts = JSON.stringify(S.products);
     savedCustomers = JSON.stringify(S.customers);
-    savedOrders = JSON.stringify(S.orders);
-    savedInvoices = JSON.stringify(S.invoices);
-    savedPayments = JSON.stringify(S.payments);
-
-    if (S.me) {
-        recalcInvoices();
-    }
+    resetRecords();
     render();
     if (S.me) refreshAlerts();
 }
@@ -1563,13 +1713,12 @@ async function doLogin() {
 
 function save() {
     catalogBuffer = null;
+    saveCount++;
     const {products, customers, orders, invoices, payments, ...state} = S;
     const snapshot = JSON.stringify({...state, me: null});
     const productSnapshot = JSON.stringify(products);
     const customerSnapshot = JSON.stringify(customers);
-    const orderSnapshot = JSON.stringify(orders);
-    const invoiceSnapshot = JSON.stringify(invoices);
-    const paymentSnapshot = JSON.stringify(payments);
+    const changes = recordChanges();
     saves = saves.then(async () => {
         if (saveFailed) return;
 
@@ -1577,19 +1726,13 @@ function save() {
             const state = JSON.parse(snapshot);
             if (productSnapshot !== savedProducts) state.products = JSON.parse(productSnapshot);
             if (customerSnapshot !== savedCustomers) state.customers = JSON.parse(customerSnapshot);
-            if (orderSnapshot !== savedOrders) state.orders = JSON.parse(orderSnapshot);
-            if (invoiceSnapshot !== savedInvoices) state.invoices = JSON.parse(invoiceSnapshot);
-            if (paymentSnapshot !== savedPayments) state.payments = JSON.parse(paymentSnapshot);
             const result = await demoRequest('/demo', {
                 method: 'PUT',
-                body: JSON.stringify({version, state}),
+                body: JSON.stringify({version, state, changes}),
             });
             version = result.version;
             savedProducts = productSnapshot;
             savedCustomers = customerSnapshot;
-            savedOrders = orderSnapshot;
-            savedInvoices = invoiceSnapshot;
-            savedPayments = paymentSnapshot;
         } catch (error) {
             saveFailed = true;
             toast('Perubahan belum tersimpan. ' + error.message, 'bad');

@@ -7,6 +7,7 @@ use App\Http\Controllers\CrmDemoController;
 use App\Http\Controllers\CustomerPageController;
 use App\Http\Controllers\FinancePageController;
 use App\Http\Controllers\OrderPageController;
+use App\Http\Controllers\RecordsController;
 use App\Http\Controllers\ReportController;
 use Illuminate\Support\Facades\Route;
 
@@ -17,6 +18,7 @@ if (app()->environment('local', 'testing')) {
     Route::get('/demo/invoices', [FinancePageController::class, 'invoices']);
     Route::get('/demo/payments', [FinancePageController::class, 'payments']);
     Route::get('/demo/alerts', AlertController::class);
+    Route::get('/demo/records', RecordsController::class);
     Route::get('/demo/dashboard',[ReportController::class, 'dashboard']);
     Route::get('/demo/reports/finance', [ReportController::class, 'finance']);
     Route::get('/demo/reports/sales-performance', [AnalysisController::class, 'performance']);
