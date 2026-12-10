@@ -31,6 +31,6 @@ if(window.tailwind)tailwind.config={theme:{extend:{colors:{
 <div id="modalRoot"></div>
 <div id="toastRoot" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] flex flex-col gap-2 items-center"></div>
 <div id="printArea"></div>
-<script src="/crm-demo.js"></script>
+<script src="/crm-demo.js?v={{ filemtime(public_path('crm-demo.js')) }}"></script>
 </body>
 </html>

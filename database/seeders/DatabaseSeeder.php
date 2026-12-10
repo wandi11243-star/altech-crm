@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\CrmProduct;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -14,10 +15,11 @@ class DatabaseSeeder extends Seeder
             throw new \RuntimeException('Seeder demo hanya tersedia untuk lingkungan lokal dan testing.');
         }
 
-        $json = file_get_contents(__DIR__.'/demo.json');
-        $data = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+        $data = json_decode(file_get_contents(__DIR__.'/demo.json'), true, flags: JSON_THROW_ON_ERROR);
+        $products = $data['products'];
+        unset($data['products']);
 
-        DB::transaction(function () use ($json, $data) {
+        DB::transaction(function () use ($data, $products) {
             foreach ($data['users'] as $account) {
                 $query = DB::table('users')->where('crm_id', $account['id']);
                 if ($query->exists()) {
@@ -43,7 +45,13 @@ class DatabaseSeeder extends Seeder
             DB::table('sessions')->whereIn('user_id', $removedIds)->delete();
             DB::table('users')->whereIn('id', $removedIds)->delete();
 
-            DB::table('crm_demo_states')->insertOrIgnore(['id' => 1, 'payload' => $json]);
+            $created = DB::table('crm_demo_states')->insertOrIgnore([
+                'id' => 1,
+                'payload' => json_encode($data, JSON_THROW_ON_ERROR),
+            ]);
+            if ($created) {
+                CrmProduct::replaceCatalog($products);
+            }
             $row = DB::table('crm_demo_states')->lockForUpdate()->find(1);
             $state = json_decode($row->payload, true, flags: JSON_THROW_ON_ERROR);
             if ($state['users'] != $data['users']) {

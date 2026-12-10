@@ -25,6 +25,24 @@ class CrmDemoTest extends TestCase
         }
     }
 
+    public function test_catalog_api_returns_only_the_requested_page_and_applies_filters(): void
+    {
+        $this->seed();
+
+        $this->getJson('/demo/catalog')->assertForbidden();
+        $this->postJson('/demo/login', ['username' => 'ricky', 'password' => 'AltechDemo123!'])->assertNoContent();
+
+        $first = $this->getJson('/demo/catalog')->assertOk()->assertJsonCount(20, 'data');
+        $second = $this->getJson('/demo/catalog?page=2')
+            ->assertOk()->assertJsonCount(20, 'data')->assertJsonPath('current_page', 2);
+        $this->assertEmpty(array_intersect(array_column($first->json('data'), 'id'), array_column($second->json('data'), 'id')));
+
+        $sku = $first->json('data.0.sku');
+        $this->getJson('/demo/catalog?q='.urlencode(strtolower($sku)).'&brand=Hisense')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.sku', $sku);
+        $this->getJson('/demo/catalog?page=0')->assertUnprocessable();
+    }
+
     public function test_demo_changes_persist_across_roles_and_reject_stale_writes(): void
     {
         $this->seed();
@@ -37,10 +55,16 @@ class CrmDemoTest extends TestCase
         $state = $snapshot['state'];
         $state['customers'][0]['nama'] = 'Pelanggan Demo Batam';
         $state['me'] = ['role' => 'owner'];
+        $state['products'][0]['stok'] = 27;
 
         $this->putJson('/demo', ['version' => 0, 'state' => $state])->assertOk()->assertJsonPath('version', 1);
         $this->putJson('/demo', ['version' => 0, 'state' => $state])->assertConflict();
-        $this->getJson('/demo')->assertJsonPath('me.role', 'sales')->assertJsonPath('state.me', null);
+        $this->getJson('/demo/catalog')->assertJsonPath('data.0.stok', 27);
+        $this->assertDatabaseHas('crm_products', ['id' => $state['products'][0]['id'], 'stok' => 27]);
+        unset($state['products']);
+        $this->putJson('/demo', ['version' => 1, 'state' => $state])->assertOk();
+        $this->getJson('/demo')->assertJsonPath('me.role', 'sales')->assertJsonPath('state.me', null)
+            ->assertJsonPath('state.products.0.stok', 27);
 
         $this->postJson('/demo/logout')->assertNoContent();
         $this->postJson('/demo/login', ['username' => 'owner2', 'password' => 'AltechDemo123!'])->assertNoContent();

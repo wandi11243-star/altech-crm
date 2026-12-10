@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CrmProduct;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -19,11 +20,17 @@ class CrmDemoController extends Controller
             return response()->json(['state' => null]);
         }
 
-        $row = DB::table('crm_demo_states')->find(1);
-        abort_unless($row, 503, 'Jalankan php artisan db:seed.');
+        [$row, $state] = DB::transaction(function () {
+            $row = DB::table('crm_demo_states')->sharedLock()->find(1);
+            abort_unless($row, 503, 'Jalankan php artisan db:seed.');
+            $state = json_decode($row->payload, true, flags: JSON_THROW_ON_ERROR);
+            $state['products'] = CrmProduct::query()->orderBy('position')->get(CrmProduct::FIELDS)->toArray();
+
+            return [$row, $state];
+        });
 
         return response()->json([
-            'state' => json_decode($row->payload, true, flags: JSON_THROW_ON_ERROR),
+            'state' => $state,
             'version' => $row->version,
             'me' => [
                 'id' => $request->user()->crm_id,
@@ -65,21 +72,40 @@ class CrmDemoController extends Controller
         $data = $request->validate([
             'version' => ['required', 'integer', 'min:0'],
             'state' => ['required', 'array'],
+            'state.products' => ['sometimes', 'array', 'list'],
+            'state.products.*.id' => ['required', 'string', 'max:64', 'distinct:ignore_case'],
+            'state.products.*.sku' => ['required', 'string', 'max:150', 'distinct:ignore_case'],
+            'state.products.*.nama' => ['required', 'string', 'max:255'],
+            'state.products.*.brand' => ['required', 'string', 'max:150'],
+            'state.products.*.kat' => ['present', 'nullable', 'string', 'max:150'],
+            'state.products.*.jenis' => ['present', 'nullable', 'string', 'max:150'],
+            'state.products.*.satuan' => ['required', 'string', 'max:64'],
+            'state.products.*.spek' => ['nullable', 'string', 'max:16000'],
+            'state.products.*.harga' => ['required', 'integer', 'min:0'],
+            'state.products.*.stok' => ['required', 'integer', 'between:-2147483648,2147483647'],
+            'state.products.*.min' => ['required', 'integer', 'between:0,2147483647'],
         ]);
-        $state = $data['state'];
+        $state = $request->input('state');
+        $products = $state['products'] ?? null;
+        unset($state['products']);
         $state['me'] = null;
         $state['users'] = DB::table('users')->whereNotNull('crm_id')
             ->get(['crm_id as id', 'username as user', 'name as nama', 'role'])->all();
 
-        $updated = DB::table('crm_demo_states')
-            ->where('id', 1)
-            ->where('version', $data['version'])
-            ->update([
-                'payload' => json_encode($state, JSON_THROW_ON_ERROR),
-                'version' => $data['version'] + 1,
-            ]);
+        DB::transaction(function () use ($data, $state, $products) {
+            $updated = DB::table('crm_demo_states')
+                ->where('id', 1)
+                ->where('version', $data['version'])
+                ->update([
+                    'payload' => json_encode($state, JSON_THROW_ON_ERROR),
+                    'version' => $data['version'] + 1,
+                ]);
 
-        abort_unless($updated, 409, 'Data demo sudah berubah. Muat ulang halaman.');
+            abort_unless($updated, 409, 'Data demo sudah berubah. Muat ulang halaman.');
+            if ($products !== null) {
+                CrmProduct::replaceCatalog($products);
+            }
+        });
 
         return response()->json(['version' => $data['version'] + 1]);
     }
