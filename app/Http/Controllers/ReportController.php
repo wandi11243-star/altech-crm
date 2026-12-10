@@ -17,8 +17,6 @@ use Illuminate\Support\Collection;
  */
 class ReportController extends Controller
 {
-    private const SHIPPED = ['dikirim', 'selesai'];
-
     private const BRANDS = ['Hisense', 'Philips', 'Siemens'];
 
     public function dashboard(Request $request)
@@ -34,7 +32,7 @@ class ReportController extends Controller
             ->when($mine, fn ($q) => $q->whereIn('cust', CrmCustomer::query()->where('pic', $mine)->select('id')));
 
         $result = [
-            'omzet_month' => (int) $this->sales()
+            'omzet_month' => (int) CrmOrder::shippedItems()
                 ->when($mine, fn ($q) => $q->where('crm_orders.sales', $mine))
                 ->where('crm_orders.tgl', '>=', $from)->where('crm_orders.tgl', '<', $until)
                 ->selectRaw('SUM(crm_order_items.q * crm_order_items.h) AS total')->value('total'),
@@ -69,14 +67,14 @@ class ReportController extends Controller
         $since = $months->first().'-01';
         [$from, $until] = $this->monthRange($today);
 
-        $omzet = $this->perMonth($this->sales()->where('crm_orders.tgl', '>=', $since)
+        $omzet = $this->perMonth(CrmOrder::shippedItems()->where('crm_orders.tgl', '>=', $since)
             ->groupBy('crm_orders.tgl')
             ->selectRaw('crm_orders.tgl AS tgl, SUM(crm_order_items.q * crm_order_items.h) AS total')
             ->toBase()->get());
         $cash = $this->perMonth(CrmPayment::query()->where('status', 'verified')->where('tgl', '>=', $since)
             ->groupBy('tgl')->selectRaw('tgl, SUM(jumlah) AS total')->toBase()->get());
 
-        $topCustomers = $this->sales()->groupBy('crm_orders.cust')
+        $topCustomers = CrmOrder::shippedItems()->groupBy('crm_orders.cust')
             ->selectRaw('crm_orders.cust AS cust, SUM(crm_order_items.q * crm_order_items.h) AS total')
             ->orderByDesc('total')->limit(6)->toBase()->get();
         $recent = CrmPayment::query()->orderByDesc('tgl')->orderBy('position')->limit(8)->get();
@@ -108,14 +106,6 @@ class ReportController extends Controller
         ]);
     }
 
-    /** Item dari order yang sudah dikirim atau selesai. */
-    private function sales(): Builder
-    {
-        return CrmOrder::query()
-            ->join('crm_order_items', 'crm_order_items.order_id', '=', 'crm_orders.id')
-            ->whereIn('crm_orders.status', self::SHIPPED);
-    }
-
     private function monthRange(CarbonImmutable $day): array
     {
         $start = $day->startOfMonth();
@@ -131,7 +121,7 @@ class ReportController extends Controller
 
     private function brandTotals(?string $from = null, ?string $until = null): array
     {
-        $totals = $this->sales()
+        $totals = CrmOrder::shippedItems()
             ->when($from, fn ($q) => $q->where('crm_orders.tgl', '>=', $from)->where('crm_orders.tgl', '<', $until))
             ->groupBy('crm_order_items.brand')
             ->selectRaw('crm_order_items.brand AS brand, SUM(crm_order_items.q * crm_order_items.h) AS total')
@@ -143,7 +133,7 @@ class ReportController extends Controller
     /** PPN dibulatkan per order, sama seperti faktur. */
     private function outputTax(string $from, string $until): int
     {
-        return (int) $this->sales()->where('crm_orders.ppn', true)
+        return (int) CrmOrder::shippedItems()->where('crm_orders.ppn', true)
             ->where('crm_orders.tgl', '>=', $from)->where('crm_orders.tgl', '<', $until)
             ->groupBy('crm_orders.id', 'crm_orders.ppnRate')
             ->selectRaw('crm_orders.ppnRate AS rate, SUM(crm_order_items.q * crm_order_items.h) AS subtotal')

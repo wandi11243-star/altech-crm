@@ -9,6 +9,40 @@ class CrmDemoTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_target_and_analysis_reports_are_computed_per_role(): void
+    {
+        $this->seed();
+        $this->getJson('/demo/reports/sales-performance')->assertForbidden();
+        $this->getJson('/demo/reports/analysis?section=brand')->assertForbidden();
+
+        $this->postJson('/demo/login', ['username' => 'owner1', 'password' => 'AltechDemo123!'])->assertNoContent();
+        $state = $this->getJson('/demo')->json('state');
+        $shipped = collect($state['orders'])->whereIn('status', ['dikirim', 'selesai']);
+        $items = $shipped->flatMap(fn ($order) => $order['items']);
+        $sum = fn ($rows) => $rows->sum(fn ($item) => $item['q'] * $item['h']);
+
+        $this->getJson('/demo/reports/sales-performance')->assertOk()->assertJsonCount(3, 'reps')
+            ->assertJsonPath('reps.u-rudi.omzet_all', $sum($shipped->where('sales', 'u-rudi')->flatMap(fn ($o) => $o['items'])))
+            ->assertJsonPath('reps.u-rudi.customers', collect($state['customers'])->where('pic', 'u-rudi')->count());
+
+        $brand = $this->getJson('/demo/reports/analysis?section=brand')->assertOk();
+        $this->assertSame($sum($items), array_sum(array_column($brand->json('brands'), 'total')));
+        $this->getJson('/demo/reports/analysis?section=sku')->assertOk()->assertJsonCount(10, 'top');
+        $customer = collect($state['customers'])->firstWhere('status', 'aktif')['id'];
+        $this->getJson('/demo/reports/analysis?section=pelanggan')->assertOk()
+            ->assertJsonPath("customers.$customer.orders", collect($state['orders'])->where('cust', $customer)->count());
+        $this->getJson('/demo/reports/analysis?section=rekomendasi')->assertOk()
+            ->assertJsonStructure(['overdue', 'sold', 'reserved', 'ordered', 'reps']);
+        $this->getJson('/demo/reports/analysis?section=tim')->assertOk()->assertJsonStructure(['lead_days']);
+        $this->getJson('/demo/reports/analysis?section=bogus')->assertUnprocessable();
+
+        $this->postJson('/demo/logout')->assertNoContent();
+        $this->postJson('/demo/login', ['username' => 'ricky', 'password' => 'AltechDemo123!'])->assertNoContent();
+        $this->getJson('/demo/reports/sales-performance')->assertOk()->assertJsonCount(1, 'reps')
+            ->assertJsonStructure(['reps' => ['u-rudi']]);
+        $this->getJson('/demo/reports/analysis?section=brand')->assertForbidden();
+    }
+
     public function test_alerts_only_expose_what_each_role_may_see(): void
     {
         $this->seed();

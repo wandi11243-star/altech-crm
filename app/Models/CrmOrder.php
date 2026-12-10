@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -22,6 +23,14 @@ class CrmOrder extends Model
     public function items(): HasMany
     {
         return $this->hasMany(CrmOrderItem::class, 'order_id')->orderBy('position');
+    }
+
+    /** Item dari order yang sudah dikirim atau selesai (dasar omzet). */
+    public static function shippedItems(): Builder
+    {
+        return static::query()
+            ->join('crm_order_items', 'crm_order_items.order_id', '=', 'crm_orders.id')
+            ->whereIn('crm_orders.status', ['dikirim', 'selesai']);
     }
 
     /** Total termasuk PPN; butuh relasi items. */
