@@ -1,0 +1,18 @@
+{
+  "name": "ALTECH CRM · PT Altech Kreasindo",
+  "short_name": "ALTECH CRM",
+  "description": "CRM, penjualan, gudang & pengiriman PT Altech Kreasindo Batam",
+  "lang": "id",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F0F0F3",
+  "theme_color": "#121418",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

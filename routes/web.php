@@ -24,6 +24,7 @@ if (app()->environment('local', 'testing')) {
     Route::get('/demo/records', RecordsController::class);
     Route::get('/demo/dashboard',[ReportController::class, 'dashboard']);
     Route::get('/demo/reports/finance', [ReportController::class, 'finance']);
+    Route::get('/demo/reports/omzet', [ReportController::class, 'omzet']);
     Route::get('/demo/reports/sales-performance', [AnalysisController::class, 'performance']);
     Route::get('/demo/reports/analysis', [AnalysisController::class, 'analysis']);
     Route::get('/demo/catalog', CatalogPageController::class);

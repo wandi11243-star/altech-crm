@@ -450,6 +450,46 @@ class CrmDemoTest extends TestCase
         $this->assertNotEmpty($this->getJson('/demo')->json('state.claims'));
     }
 
+    public function test_dashboard_chart_sums_shipped_orders_per_period(): void
+    {
+        $this->seed();
+        $this->getJson('/demo/reports/omzet?range=bulan')->assertUnauthorized();
+        $this->postJson('/demo/login', ['username' => 'owner1', 'password' => 'AltechDemo123!'])->assertNoContent();
+        $this->getJson('/demo/reports/omzet?range=minggu')->assertUnprocessable();
+
+        $expected = (int) CrmOrder::shippedItems()->where('crm_orders.tgl', '>=', now()->subDays(29)->toDateString())
+            ->selectRaw('SUM(crm_order_items.q * crm_order_items.h) AS total')->value('total');
+        $recent = $this->getJson('/demo/reports/omzet?range=terkini')->assertOk()->json('points');
+        $this->assertCount(30, $recent);
+        $this->assertSame(now()->toDateString(), end($recent)['key']);
+        $this->assertSame($expected, array_sum(array_column($recent, 'total')));
+
+        $this->assertCount(12, $this->getJson('/demo/reports/omzet?range=bulan')->json('points'));
+        $years = $this->getJson('/demo/reports/omzet?range=tahun')->json('points');
+        $this->assertCount(5, $years);
+        $this->assertSame((int) CrmOrder::shippedItems()->where('crm_orders.tgl', '>=', now()->subYears(4)->startOfYear()->toDateString())
+            ->selectRaw('SUM(crm_order_items.q * crm_order_items.h) AS total')->value('total'), array_sum(array_column($years, 'total')));
+
+        $this->postJson('/demo/logout')->assertNoContent();
+        $this->postJson('/demo/login', ['username' => 'ricky', 'password' => 'AltechDemo123!'])->assertNoContent();
+        $mine = array_sum(array_column($this->getJson('/demo/reports/omzet?range=tahun')->json('points'), 'total'));
+        $this->assertLessThanOrEqual(array_sum(array_column($years, 'total')), $mine);
+    }
+
+    public function test_app_can_be_installed(): void
+    {
+        $manifest = json_decode(file_get_contents(public_path('manifest.webmanifest')), true);
+        $this->assertSame('standalone', $manifest['display']);
+        foreach ($manifest['icons'] as $icon) {
+            $this->assertFileExists(public_path(ltrim($icon['src'], '/')));
+        }
+        $this->assertFileExists(public_path('sw.js'));
+        $this->assertStringNotContainsString('/demo', implode("
+", array_filter(explode("
+", file_get_contents(public_path('sw.js'))), fn ($line) => ! str_contains($line, '*'))));
+        $this->get('/')->assertSee('manifest.webmanifest', false);
+    }
+
     /** Data login ditambah order, invoice, dan pembayaran langsung dari database. */
     private function demoState(): array
     {

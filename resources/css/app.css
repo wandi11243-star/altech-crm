@@ -60,6 +60,26 @@
     .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     #printArea { display: none; }
+
+    /* Ponsel: tabel daftar jadi kartu, label kolom di kiri dan isinya di kanan. */
+    @media (max-width: 767px) {
+        table.rtable thead { display: none; }
+        table.rtable, table.rtable tbody { display: block; }
+        table.rtable tr { display: block; padding: .75rem 1rem; }
+        table.rtable td {
+            display: flow-root; padding: .3rem 0 !important; text-align: right;
+            white-space: normal !important; overflow-wrap: anywhere;
+        }
+        table.rtable td::before {
+            content: attr(data-label); float: left; max-width: 45%; margin-right: 1rem; text-align: left;
+            font-size: 12px; font-weight: 500; line-height: 1.5rem; color: var(--color-slate);
+        }
+        table.rtable td[data-label='']::before, table.rtable td[colspan]::before { content: none; }
+        table.rtable td[colspan] { text-align: center; }
+        table.rtable td > div, table.rtable td > span { text-align: right; }
+        table.rtable td .flex { justify-content: flex-end; }
+        table.rtable td .flex-col { align-items: flex-end; }
+    }
 }
 
 @keyframes fade-in {

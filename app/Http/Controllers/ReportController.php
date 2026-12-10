@@ -59,6 +59,38 @@ class ReportController extends Controller
         return response()->json($result);
     }
 
+    /** Omzet (DPP order terkirim/selesai) untuk grafik Dashboard: 30 hari, 12 bulan, atau 5 tahun terakhir. */
+    public function omzet(Request $request)
+    {
+        $user = $request->user();
+        Access::authorize($user, 'dash');
+        abort_unless(in_array($user->role, ['owner', 'admin', 'sales'], true), 403);
+        $range = $request->validate(['range' => ['required', 'in:terkini,bulan,tahun']])['range'];
+        $mine = $user->role === 'sales' ? $user->crm_id : null;
+        $today = CarbonImmutable::today();
+
+        [$buckets, $since, $key] = match ($range) {
+            'terkini' => [collect(range(29, 0))->map(fn (int $back) => $today->subDays($back)->toDateString()), $today->subDays(29), 10],
+            'bulan' => [collect(range(11, 0))->map(fn (int $back) => $today->startOfMonth()->subMonths($back)->format('Y-m')), $today->startOfMonth()->subMonths(11), 7],
+            'tahun' => [collect(range(4, 0))->map(fn (int $back) => (string) ($today->year - $back)), $today->startOfYear()->subYears(4), 4],
+        };
+
+        $totals = CrmOrder::shippedItems()
+            ->when($mine, fn ($q) => $q->where('crm_orders.sales', $mine))
+            ->where('crm_orders.tgl', '>=', $since->toDateString())
+            ->where('crm_orders.tgl', '<=', $today->toDateString())
+            ->groupBy('crm_orders.tgl')
+            ->selectRaw('crm_orders.tgl AS tgl, SUM(crm_order_items.q * crm_order_items.h) AS total')
+            ->toBase()->get()
+            ->groupBy(fn ($row) => substr((string) $row->tgl, 0, $key))
+            ->map(fn (Collection $group) => (int) $group->sum('total'));
+
+        return response()->json([
+            'range' => $range,
+            'points' => $buckets->map(fn (string $bucket) => ['key' => $bucket, 'total' => $totals->get($bucket, 0)])->values(),
+        ]);
+    }
+
     public function finance(Request $request)
     {
         $user = $request->user();
