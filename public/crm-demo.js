@@ -33,174 +33,6 @@ function donut(parts){const tot=parts.reduce((s,p)=>s+p.v,0)||1;let acc=0;const 
   const segs=parts.map(p=>{const frac=p.v/tot;const dash=frac*C;const seg=`<circle r="${R}" cx="70" cy="70" fill="none" stroke="${p.c}" stroke-width="22" stroke-dasharray="${dash} ${C-dash}" stroke-dashoffset="${-acc*C}" transform="rotate(-90 70 70)"/>`;acc+=frac;return seg;}).join('');
   return `<div class="flex items-center gap-5 flex-wrap"><svg viewBox="0 0 140 140" width="130" height="130">${segs}<circle r="40" cx="70" cy="70" fill="#fff"/></svg><div class="text-sm space-y-1.5">${parts.map(p=>`<div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-sm" style="background:${p.c}"></span><span class="text-ink">${esc(p.l)}</span><b class="tabular ml-1">${Math.round(p.v/tot*100)}%</b><span class="text-xs text-slate">${rpk(p.v)}</span></div>`).join('')||'<div class="text-slate">Belum ada data.</div>'}</div></div>`;}
 
-/* ===== SEED ===== */
-function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
-function seed(){
-  const T=today(),R=rng(2010);const pick=a=>a[Math.floor(R()*a.length)];
-  const users=[
-    {id:'u-owner',nama:'Owner Altech',role:'owner',user:'owner'},
-    {id:'u-mega',nama:'Siska',role:'admin',user:'siska'},
-    {id:'u-rudi',nama:'Kevin',role:'sales',user:'kevin'},
-    {id:'u-fajar',nama:'Andi',role:'sales',user:'andi'},
-    {id:'u-lina',nama:'Rina',role:'sales',user:'rina'},
-    {id:'u-herman',nama:'Budi',role:'gudang',user:'budi'},
-    {id:'u-doni',nama:'Joko',role:'checker',user:'joko'},
-    {id:'u-asep',nama:'Rahmat',role:'supir',user:'rahmat'},
-    {id:'u-yusuf',nama:'Dedi',role:'supir',user:'dedi'},
-  ];
-  const brands=[
-    {id:'b-his',nama:'Hisense',lini:'Air Conditioner (AC) residensial & proyek',principal:'PT Hisense International Indonesia'},
-    {id:'b-phl',nama:'Philips',lini:'Lampu & armatur LED (lighting)',principal:'PT Signify Commercial Indonesia'},
-    {id:'b-sie',nama:'Siemens',lini:'Proteksi & distribusi listrik (MCB, MCCB, panel)',principal:'PT Siemens Indonesia'},
-  ];
-  const kats=[
-    {id:'k1',brand:'Hisense',nama:'AC Split Wall',jenis:['Standard','Inverter'],satuan:'unit',garansi:12,sn:true},
-    {id:'k2',brand:'Hisense',nama:'AC Cassette',jenis:['Inverter'],satuan:'unit',garansi:12,sn:true},
-    {id:'k3',brand:'Hisense',nama:'AC Floor Standing',jenis:['Standard','Inverter'],satuan:'unit',garansi:12,sn:true},
-    {id:'k4',brand:'Hisense',nama:'AC Split Duct',jenis:['Inverter'],satuan:'unit',garansi:12,sn:true},
-    {id:'k5',brand:'Philips',nama:'LED Bulb',jenis:['Cool Daylight','Warm White'],satuan:'pcs',garansi:12,sn:false},
-    {id:'k6',brand:'Philips',nama:'LED Tube T8',jenis:['Single End','Double End'],satuan:'pcs',garansi:12,sn:false},
-    {id:'k7',brand:'Philips',nama:'Downlight LED',jenis:['Recessed','Surface'],satuan:'pcs',garansi:24,sn:false},
-    {id:'k8',brand:'Philips',nama:'Panel LED',jenis:['Recessed 60x60','Recessed 30x120'],satuan:'pcs',garansi:24,sn:false},
-    {id:'k9',brand:'Philips',nama:'Highbay Industri',jenis:['Highbay'],satuan:'unit',garansi:24,sn:false},
-    {id:'k10',brand:'Philips',nama:'Floodlight / Sorot',jenis:['Floodlight'],satuan:'unit',garansi:24,sn:false},
-    {id:'k11',brand:'Philips',nama:'Lampu Jalan (PJU)',jenis:['Streetlight'],satuan:'unit',garansi:24,sn:false},
-    {id:'k12',brand:'Siemens',nama:'MCB',jenis:['1 Pole','2 Pole','3 Pole'],satuan:'pcs',garansi:12,sn:false},
-    {id:'k13',brand:'Siemens',nama:'RCCB / ELCB',jenis:['2 Pole','4 Pole'],satuan:'pcs',garansi:12,sn:false},
-    {id:'k14',brand:'Siemens',nama:'MCCB',jenis:['3 Pole'],satuan:'unit',garansi:12,sn:true},
-    {id:'k15',brand:'Siemens',nama:'Kontaktor',jenis:['AC Coil 220V'],satuan:'pcs',garansi:12,sn:false},
-    {id:'k16',brand:'Siemens',nama:'Box Panel / Enclosure',jenis:['Box MCB','Panel Besi'],satuan:'unit',garansi:12,sn:false},
-  ];
-  const products=[];let n=0;
-  const P=(sku,nama,kat,jenis,spek,harga,stokBase)=>{const k=kats.find(x=>x.nama===kat);const st=Math.max(0,Math.round(stokBase*(0.4+R()*1.2)));products.push({id:'pr'+(++n),sku,nama,brand:k.brand,kat,jenis,spek,satuan:k.satuan,harga,stok:st,min:Math.max(2,Math.round(stokBase*.35))});};
-  // Hisense
-  [[0.5,'5.000',2650000],[0.75,'7.000',2950000],[1,'9.000',3350000],[1.5,'12.000',4300000],[2,'18.000',6100000]].forEach(([pk,btu,h])=>P(`HIS-SW-STD-${String(pk*100).padStart(3,'0')}`,`Hisense AC Split ${String(pk).replace('.',',')} PK Standard`,'AC Split Wall','Standard',`${btu} BTU/h`,h,pk<=1?24:14));
-  [[0.75,'7.000',3700000],[1,'9.000',4150000],[1.5,'12.000',5200000],[2,'18.000',7450000],[2.5,'21.000',8900000]].forEach(([pk,btu,h])=>P(`HIS-SW-INV-${String(pk*100).padStart(3,'0')}`,`Hisense AC Split ${String(pk).replace('.',',')} PK Inverter`,'AC Split Wall','Inverter',`${btu} BTU/h`,h,pk<=1.5?18:10));
-  [[2,'18.000',13800000],[3,'24.000',16900000],[4,'36.000',21500000],[5,'48.000',25900000]].forEach(([pk,btu,h])=>P(`HIS-CS-INV-${pk}00`,`Hisense AC Cassette ${pk} PK Inverter`,'AC Cassette','Inverter',`${btu} BTU/h · 4-way`,h,6));
-  [[3,'Standard',14900000],[5,'Standard',21900000],[5,'Inverter',26500000]].forEach(([pk,j,h])=>P(`HIS-FS-${j==='Inverter'?'INV':'STD'}-${pk}00`,`Hisense AC Floor Standing ${pk} PK ${j}`,'AC Floor Standing',j,`${pk===3?'27.000':'45.000'} BTU/h`,h,4));
-  [[3,17800000],[5,27400000]].forEach(([pk,h])=>P(`HIS-DC-INV-${pk}00`,`Hisense AC Split Duct ${pk} PK Inverter`,'AC Split Duct','Inverter','Ducted · low static',h,3));
-  // Philips
-  [[4,21000],[6,26000],[8,31000],[10.5,38000],[12,44000],[14.5,56000]].forEach(([w,h])=>P(`PHL-BLB-${w}W-CDL`,`Philips LED Bulb ${String(w).replace('.',',')}W Putih`,'LED Bulb','Cool Daylight',`E27 · 6500K`,h,240));
-  [[6,26000],[10.5,38000],[12,44000]].forEach(([w,h])=>P(`PHL-BLB-${w}W-WW`,`Philips LED Bulb ${String(w).replace('.',',')}W Kuning`,'LED Bulb','Warm White',`E27 · 3000K`,h,120));
-  [[60,8,52000],[120,16,78000]].forEach(([cm,w,h])=>{P(`PHL-T8-${cm}-${w}W-SE`,`Philips LED Tube T8 ${cm}cm ${w}W`,'LED Tube T8','Single End',`${w}W · 6500K`,h,160);P(`PHL-T8-${cm}-${w}W-DE`,`Philips LED Tube T8 ${cm}cm ${w}W Double End`,'LED Tube T8','Double End',`${w}W · 6500K`,h+9000,80);});
-  [[3.5,7,62000],[4,9,72000],[5,11,89000],[6,14,112000],[8,22,168000]].forEach(([inch,w,h])=>P(`PHL-DL-${inch}IN-${w}W`,`Philips Downlight LED ${String(inch).replace('.',',')}" ${w}W`,'Downlight LED','Recessed',`${w}W · 6500K · cut out ${Math.round(inch*25)}mm`,h,90));
-  [[12,128000],[18,165000]].forEach(([w,h])=>P(`PHL-DLS-${w}W`,`Philips Downlight Surface ${w}W`,'Downlight LED','Surface',`${w}W · 4000K`,h,40));
-  P('PHL-PNL-6060-36W','Philips Panel LED 60x60 36W','Panel LED','Recessed 60x60','36W · 4000K · 3600lm',465000,60);
-  P('PHL-PNL-6060-40W','Philips Panel LED 60x60 40W Hi-Lumen','Panel LED','Recessed 60x60','40W · 6500K · 4400lm',545000,40);
-  P('PHL-PNL-30120-36W','Philips Panel LED 30x120 36W','Panel LED','Recessed 30x120','36W · 4000K',505000,30);
-  [[100,1650000],[150,2250000],[200,2950000]].forEach(([w,h])=>P(`PHL-HB-${w}W`,`Philips Highbay LED ${w}W`,'Highbay Industri','Highbay',`${w}W · IP65 · 6500K`,h,12));
-  [[50,520000],[100,960000],[150,1450000],[200,1890000]].forEach(([w,h])=>P(`PHL-FL-${w}W`,`Philips Floodlight LED ${w}W`,'Floodlight / Sorot','Floodlight',`${w}W · IP65`,h,20));
-  [[60,1950000],[90,2650000],[120,3350000]].forEach(([w,h])=>P(`PHL-SL-${w}W`,`Philips Lampu Jalan LED ${w}W`,'Lampu Jalan (PJU)','Streetlight',`${w}W · IP66`,h,10));
-  // Siemens
-  [[2,92000],[4,92000],[6,86000],[10,86000],[16,86000],[20,89000],[25,92000],[32,98000],[40,128000],[50,152000],[63,168000]].forEach(([a,h])=>P(`SIE-MCB-1P-${a}A`,`Siemens MCB 1P ${a}A 6kA`,'MCB','1 Pole',`Kurva C · 6kA`,h,a<=32?150:60));
-  [[16,225000],[25,232000],[32,245000],[63,398000]].forEach(([a,h])=>P(`SIE-MCB-2P-${a}A`,`Siemens MCB 2P ${a}A 6kA`,'MCB','2 Pole',`Kurva C · 6kA`,h,50));
-  [[16,352000],[25,365000],[32,388000],[50,520000],[63,585000]].forEach(([a,h])=>P(`SIE-MCB-3P-${a}A`,`Siemens MCB 3P ${a}A 6kA`,'MCB','3 Pole',`Kurva C · 6kA`,h,40));
-  [['2P',25,640000],['2P',40,705000],['4P',40,980000],['4P',63,1180000]].forEach(([p,a,h])=>P(`SIE-RCCB-${p}-${a}A`,`Siemens RCCB ${p} ${a}A 30mA`,'RCCB / ELCB',p==='2P'?'2 Pole':'4 Pole','30mA · Type AC',h,25));
-  [[100,2950000],[160,3850000],[250,5650000],[400,11200000],[630,15900000]].forEach(([a,h])=>P(`SIE-MCCB-3P-${a}A`,`Siemens MCCB 3P ${a}A`,'MCCB','3 Pole',`${a<=250?'36':'55'}kA · thermal-magnetic`,h,a<=250?10:4));
-  [[9,385000],[12,425000],[18,560000],[25,690000],[32,845000],[40,1250000]].forEach(([a,h])=>P(`SIE-KTR-${a}A`,`Siemens Kontaktor ${a}A`,'Kontaktor','AC Coil 220V',`3P · ${a}A AC-3`,h,20));
-  [[4,135000],[8,215000],[12,295000]].forEach(([g,h])=>P(`SIE-BOX-${g}G`,`Siemens Box MCB ${g} Grup`,'Box Panel / Enclosure','Box MCB',`Plastik · ${g} modul`,h,30));
-  P('SIE-PNL-406020','Siemens Panel Besi 40x60x20','Box Panel / Enclosure','Panel Besi','Powder coat · IP54',1450000,8);
-  const pid=sku=>(products.find(p=>p.sku===sku)||{}).id;
-  // a few items deliberately below minimum
-  ['HIS-SW-INV-150','PHL-PNL-6060-36W','SIE-MCB-1P-16A','SIE-MCCB-3P-250A'].forEach(s=>{const p=products.find(x=>x.sku===s);p.stok=Math.max(1,Math.round(p.min*.5));});
-
-  const K=f=>f?{name:f,ts:'arsip'}:null;
-  const customers=[
-    {id:'c1',nama:'Toko Sinar Elektrik Nagoya',tipe:'Toko Elektrikal',grup:'dealer',pic:'u-rudi',area:'Batam · Batam Kota',kontak:'Pak Hendri',hp:'0812-7600-1101',email:'',alamat:'Komp. Pertokoan Nagoya Blok B No. 8',npwp:'01.234.567.8-216.000',ktp:'1471xxxxxxxx',ktpFoto:K('ktp_sinar.jpg'),npwpFoto:K('npwp_sinar.jpg'),limit:150e6,top:30,status:'aktif',last:null},
-    {id:'c2',nama:'CV Mega Teknik Kepri',tipe:'Kontraktor MEP',grup:'proyek',pic:'u-fajar',area:'Batam · Lubuk Baja',kontak:'Ir. Andre',hp:'0813-6511-2202',email:'andre@megateknik.co.id',alamat:'Jl. Raja Ali Haji No. 21',npwp:'02.345.678.9-216.000',ktp:'1471xxxxxxxx',ktpFoto:K('ktp_mega.jpg'),npwpFoto:K('npwp_mega.jpg'),limit:400e6,top:45,status:'aktif',last:null},
-    {id:'c3',nama:'PT Batam Graha Developer',tipe:'Developer',grup:'proyek',pic:'u-fajar',area:'Batam · Batu Aji',kontak:'Bu Sinta (Purchasing)',hp:'0811-7600-3303',email:'purchasing@batamgraha.co.id',alamat:'Jl. Letjen Suprapto KM 9',npwp:'03.456.789.0-216.000',ktp:'1471xxxxxxxx',ktpFoto:null,npwpFoto:K('npwp_rgd.jpg'),limit:500e6,top:60,status:'aktif',last:null},
-    {id:'c4',nama:'Hotel Samudra Indah',tipe:'Gedung / Hotel',grup:'proyek',pic:'u-lina',area:'Batam · Sekupang',kontak:'Pak Ferry (Engineering)',hp:'0852-6500-4404',email:'eng@samudraindah.id',alamat:'Jl. Imam Bonjol No. 5',npwp:'04.567.890.1-216.000',ktp:'1471xxxxxxxx',ktpFoto:null,npwpFoto:K('npwp_hotel.jpg'),limit:200e6,top:30,status:'aktif',last:null},
-    {id:'c5',nama:'Toko Cahaya Terang Karimun',tipe:'Toko Elektrikal',grup:'dealer',pic:'u-lina',area:'Karimun',kontak:'Ko Ahong',hp:'0812-7555-5505',email:'',alamat:'Jl. Teuku Umar No. 140, Tg. Balai Karimun',npwp:'-',ktp:'1472xxxxxxxx',ktpFoto:K('ktp_cahaya.jpg'),npwpFoto:null,limit:80e6,top:30,status:'aktif',last:null},
-    {id:'c6',nama:'PT Sumber Panel Teknik',tipe:'Panel Maker',grup:'dealer',pic:'u-rudi',area:'Batam · Batu Ampar',kontak:'Pak Bonar',hp:'0813-7100-6606',email:'po@sumberpanel.co.id',alamat:'Komp. Industri Batu Ampar No. 12',npwp:'05.678.901.2-216.000',ktp:'1471xxxxxxxx',ktpFoto:K('ktp_spt.jpg'),npwpFoto:K('npwp_spt.jpg'),limit:300e6,top:45,status:'aktif',last:null},
-    {id:'c7',nama:'PT Galangan Samudra Batam',tipe:'Pabrik / Industri',grup:'proyek',pic:'u-rudi',area:'Batam · Sagulung',kontak:'Pak Yudi (Maintenance)',hp:'0811-7666-7707',email:'',alamat:'Kawasan Tanjung Uncang, Batu Aji',npwp:'06.789.012.3-216.000',ktp:'-',ktpFoto:null,npwpFoto:K('npwp_kai.jpg'),limit:250e6,top:30,status:'aktif',last:null},
-    {id:'c8',nama:'Toko Listrik Abadi Jaya',tipe:'Toko Elektrikal',grup:'dealer',pic:'u-lina',area:'Batam · Bengkong',kontak:'Bu Lia',hp:'0852-7400-8808',email:'',alamat:'Jl. Yos Sudarso No. 33',npwp:'-',ktp:'1471xxxxxxxx',ktpFoto:K('ktp_abadi.jpg'),npwpFoto:null,limit:0,top:0,status:'prospek',last:null},
-  ];
-  const settings={perusahaan:'PT Altech Kreasindo',alamatUsaha:'Komplek Gudang 1 Blok D No. 3A-3B, Batam Centre, Batam 29463',telpUsaha:'(0778) 460700',email:'sales@altechkreasindo.com',bank:'BCA a.n. PT Altech Kreasindo (isi no. rekening)',npwp:'(isi NPWP perusahaan)',
-    ppn:11,kreditWajibApproval:false,topOptions:[0,14,30,45,60,90],priceRoles:['owner','admin'],
-    grup:[{id:'retail',nama:'Retail / End User',disc:{Hisense:0,Philips:0,Siemens:0}},{id:'dealer',nama:'Dealer / Toko Elektrikal',disc:{Hisense:6,Philips:18,Siemens:30}},{id:'proyek',nama:'Proyek / Kontraktor',disc:{Hisense:4,Philips:15,Siemens:27}}],
-    tipeCust:['Toko Elektrikal','Kontraktor MEP','Developer','Panel Maker','Gedung / Hotel','Pabrik / Industri','End User'],
-    jenisProyek:['Gedung Kantor','Hotel','Pabrik','Mall / Retail','Perumahan / Hunian','Rumah Sakit','Sekolah / Kampus','Retail Toko'],
-    area:['Batam · Batam Kota','Batam · Lubuk Baja','Batam · Batu Ampar','Batam · Sekupang','Batam · Bengkong','Batam · Batu Aji','Batam · Nongsa','Batam · Sagulung','Bintan / Tanjungpinang','Karimun','Batam · Tanjung Uncang','Luar Kepri (ekspedisi)']};
-  const disc=(c,b)=>{const g=settings.grup.find(x=>x.id===c.grup);return g?(g.disc[b]||0):0;};
-  const IT=(cid,sku,q,extra=0)=>{const p=products.find(x=>x.sku===sku);const c=customers.find(x=>x.id===cid);const d=disc(c,p.brand)+extra;return{pid:p.id,sku:p.sku,n:p.nama,brand:p.brand,kat:p.kat,q,list:p.harga,d,h:Math.round(p.harga*(1-d/100))};};
-  const O=o=>Object.assign({items:[],foto:[],retur:[],kendala:'',ttd:'',bayar:'kredit',approvedBy:null,approval:[],sjId:null,promo:null,faktur:null,proyek:'',ppn:true,ppnRate:11,quote:null},o);
-  const orders=[],sjs=[],invoices=[],payments=[],units=[],moves=[];
-  let so=1100,sj=2100,inv=3100,trip=1100,snc=1;
-  const mkSN=(p,yy)=>({sn:(p.brand==='Hisense'?'HS':'SM')+yy+String(snc++).padStart(6,'0'),pid:p.id,status:'gudang',grn:'GRN-awal',sj:null,cust:null,tgl:null});
-  // stok awal unit ber-SN
-  products.filter(p=>kats.find(k=>k.nama===p.kat).sn).forEach(p=>{for(let i=0;i<p.stok;i++)units.push(mkSN(p,'26'));});
-  // riwayat 6 bulan (selesai)
-  const custIds=['c1','c2','c3','c4','c5','c6','c7'];
-  const basket={c1:['PHL-BLB-10.5W-CDL','PHL-BLB-12W-CDL','SIE-MCB-1P-16A','SIE-MCB-1P-10A','HIS-SW-STD-100','PHL-DL-4IN-9W'],c2:['HIS-SW-INV-100','HIS-SW-INV-150','HIS-CS-INV-300','PHL-PNL-6060-36W','SIE-MCB-1P-16A','SIE-RCCB-2P-40A'],c3:['HIS-SW-STD-050','HIS-SW-STD-100','PHL-DL-4IN-9W','SIE-MCB-1P-10A','SIE-BOX-8G','PHL-BLB-8W-CDL'],c4:['HIS-SW-INV-100','HIS-CS-INV-200','PHL-DL-5IN-11W','PHL-PNL-6060-40W'],c5:['PHL-BLB-10.5W-CDL','PHL-T8-120-16W-SE','SIE-MCB-1P-16A','HIS-SW-STD-075'],c6:['SIE-MCB-1P-16A','SIE-MCB-3P-32A','SIE-MCCB-3P-160A','SIE-KTR-18A','SIE-RCCB-4P-40A','SIE-PNL-406020'],c7:['PHL-HB-150W','PHL-FL-100W','SIE-MCCB-3P-250A','SIE-KTR-32A','HIS-FS-STD-500']};
-  for(let m=6;m>=1;m--){const per=3+Math.floor(R()*3);for(let k=0;k<per;k++){const cid=pick(custIds);const c=customers.find(x=>x.id===cid);const tg=addDays(addMonths(T,-m+1),-Math.floor(R()*27)-1);if(tg>=addDays(T,-6))continue;
-      const skus=basket[cid].filter(()=>R()<.55);if(!skus.length)skus.push(basket[cid][0]);
-      const items=skus.map(s=>{const p=products.find(x=>x.sku===s);const q=p.satuan==='unit'?(p.harga>10e6?1+Math.floor(R()*3):2+Math.floor(R()*8)):(p.harga<100000?24*(1+Math.floor(R()*6)):5+Math.floor(R()*20));return IT(cid,s,q);});
-      const o=O({id:'oh'+so,no:'SO-'+(so++),cust:cid,sales:c.pic,tgl:tg,status:'selesai',bayar:c.top?'kredit':'transfer',items,alamat:c.alamat,penerima:c.kontak,hp:c.hp,kirim:addDays(tg,1),approvedBy:'u-owner'});
-      const s={id:'sjh'+sj,no:'SJ-'+(sj++),order:o.id,tgl:addDays(tg,1),mode:'armada',mobil:pick(['v1','v2','v3']),supir:pick(['u-asep','u-yusuf']),checker:'u-doni',rute:c.area,status:'selesai',fotoMuat:{name:'muatan.jpg',ts:'arsip'},cek:{by:'u-doni',ts:'arsip'},sn:{},foto:[{name:'serah_terima.jpg',ts:'arsip'}],trip:null};
-      items.forEach(it=>{const kk=kats.find(x=>x.nama===it.kat);if(kk.sn){const p=products.find(x=>x.id===it.pid);s.sn[it.pid]=[];for(let i=0;i<it.q;i++){const u=mkSN(p,'25');u.status='terkirim';u.sj=s.id;u.cust=cid;u.tgl=s.tgl;units.push(u);s.sn[it.pid].push(u.sn);}}});
-      o.sjId=s.id;orders.push(o);sjs.push(s);
-      const tot=oTotalRaw(o);if(o.bayar==='kredit'){const jto=addDays(s.tgl,c.top);const id='invh'+inv;o.faktur='INV-'+(inv++);invoices.push({id,order:o.id,cust:cid,jumlah:tot,sisa:tot,jto,giro:null,status:'belum',fp:''});
-        if(daysTo(jto)<-3||R()<.5){payments.push({id:uid('p'),cust:cid,inv:id,tgl:addDays(jto,-Math.floor(R()*8)),jumlah:tot,metode:pick(['transfer','transfer','giro']),diterima:c.pic,status:'verified',verifiedBy:'u-mega'});}}
-      else payments.push({id:uid('p'),cust:cid,inv:null,tgl:s.tgl,jumlah:tot,metode:'transfer',diterima:'u-mega',status:'verified',verifiedBy:'u-mega'});
-      c.last=c.last&&c.last>tg?c.last:tg;}}
-  // make one overdue partially-paid, and keep one overdue unpaid
-  const unpaid=invoices.filter(i=>!payments.some(p=>p.inv===i.id));
-  // order aktif
-  const add=(o,c)=>{orders.push(O(Object.assign({sales:c.pic,alamat:c.alamat,penerima:c.kontak,hp:c.hp},o)));if(!c.last||c.last<o.tgl)c.last=o.tgl;};
-  const C=id=>customers.find(x=>x.id===id);
-  add({id:'o1',no:'SO-'+(so++),cust:'c2',tgl:addDays(T,-1),status:'baru',bayar:'kredit',items:[IT('c2','HIS-SW-INV-100',12,3),IT('c2','HIS-SW-INV-150',6,3),IT('c2','PHL-PNL-6060-36W',40)],proyek:'Ruko 3 lantai Batam Centre',kirim:addDays(T,2),approval:['Harga di bawah standar grup (diskon tambahan 3%)']},C('c2'));
-  add({id:'o2',no:'SO-'+(so++),cust:'c1',tgl:addDays(T,-1),status:'disetujui',bayar:'kredit',items:[IT('c1','PHL-BLB-10.5W-CDL',120),IT('c1','PHL-BLB-12W-CDL',96),IT('c1','SIE-MCB-1P-16A',60)],kirim:T,approvedBy:'u-owner'},C('c1'));
-  add({id:'o3',no:'SO-'+(so++),cust:'c6',tgl:addDays(T,-2),status:'surat_jalan',bayar:'kredit',items:[IT('c6','SIE-MCCB-3P-160A',4),IT('c6','SIE-MCB-3P-32A',30),IT('c6','SIE-KTR-18A',20)],kirim:T,approvedBy:'u-owner',sjId:'sj1'},C('c6'));
-  add({id:'o4',no:'SO-'+(so++),cust:'c4',tgl:addDays(T,-2),status:'surat_jalan',bayar:'transfer',items:[IT('c4','HIS-SW-INV-100',8),IT('c4','PHL-DL-5IN-11W',60)],proyek:'Renovasi kamar lt. 5',kirim:T,approvedBy:'u-mega',sjId:'sj2'},C('c4'));
-  add({id:'o5',no:'SO-'+(so++),cust:'c5',tgl:addDays(T,-3),status:'dikirim',bayar:'cod',items:[IT('c5','PHL-BLB-10.5W-CDL',96),IT('c5','PHL-T8-120-16W-SE',48)],kirim:addDays(T,-1),approvedBy:'u-mega',sjId:'sj3'},C('c5'));
-  add({id:'o6',no:'SO-'+(so++),cust:'c3',tgl:addDays(T,-3),status:'dikirim',bayar:'kredit',items:[IT('c3','HIS-SW-STD-050',10),IT('c3','SIE-BOX-8G',10)],proyek:'Perumahan Griya Batam Blok C',kirim:T,approvedBy:'u-owner',sjId:'sj4'},C('c3'));
-  const vehicles=[{id:'v1',plat:'BP 8812 AK',jenis:'Pickup L300',kapasitas:'1,5 ton',status:'tersedia'},{id:'v2',plat:'BP 8813 AK',jenis:'Engkel CDD Box',kapasitas:'4 ton',status:'dipakai'},{id:'v3',plat:'BP 8814 AK',jenis:'Gran Max Blind Van',kapasitas:'0,8 ton',status:'dipakai'}];
-  // reserve SN for SJ in pengiriman
-  const takeSN=(pidv,q,sjid,cid)=>{const a=units.filter(u=>u.pid===pidv&&u.status==='gudang').slice(0,q);a.forEach(u=>{u.status='terkirim';u.sj=sjid;u.cust=cid;});return a.map(u=>u.sn);};
-  sjs.push({id:'sj1',no:'SJ-'+(sj++),order:'o3',tgl:addDays(T,-1),mode:'armada',mobil:null,supir:null,checker:null,rute:'Batam · Batu Ampar',status:'perlu_assign',fotoMuat:null,cek:null,sn:{},foto:[],trip:null});
-  sjs.push({id:'sj2',no:'SJ-'+(sj++),order:'o4',tgl:addDays(T,-1),mode:'armada',mobil:'v1',supir:'u-asep',checker:'u-doni',rute:'Batam · Sekupang',status:'siap_muat',fotoMuat:null,cek:null,sn:{},foto:[],trip:'TRIP-'+(trip++)});
-  const s3={id:'sj3',no:'SJ-'+(sj++),order:'o5',tgl:addDays(T,-1),mode:'ekspedisi',ekspedisi:'Kapal Cargo Batam–Karimun',resi:'LD-558120',mobil:null,supir:null,checker:'u-doni',rute:'Karimun',status:'dikirim',fotoMuat:{name:'muatan_dumai.jpg',ts:nowTS()},cek:{by:'u-doni',ts:nowTS()},sn:{},foto:[],trip:null};sjs.push(s3);
-  const s4={id:'sj4',no:'SJ-'+(sj++),order:'o6',tgl:addDays(T,-1),mode:'armada',mobil:'v2',supir:'u-yusuf',checker:'u-doni',rute:'Batam · Batu Aji',status:'dikirim',fotoMuat:{name:'muatan.jpg',ts:nowTS()},cek:{by:'u-doni',ts:nowTS()},sn:{},foto:[],trip:'TRIP-'+(trip++)};
-  s4.sn[pid('HIS-SW-STD-050')]=takeSN(pid('HIS-SW-STD-050'),10,'sj4','c3');sjs.push(s4);
-  // kurangi stok utk SJ yg sudah berangkat
-  ['o5','o6'].forEach(oid=>orders.find(o=>o.id===oid).items.forEach(it=>{const p=products.find(x=>x.id===it.pid);p.stok=Math.max(0,p.stok-it.q);moves.push({id:uid('mv'),tgl:addDays(T,-1),pid:p.id,q:-it.q,ref:orders.find(o=>o.id===oid).no,ket:'Keluar · pengiriman',by:'u-herman'});}));
-  // invoice: 1 overdue unpaid, 1 overdue partial with giro
-  if(unpaid[0]){unpaid[0].jto=addDays(T,-6);}
-  if(unpaid[1]){const i=unpaid[1];i.jto=addDays(T,-2);i.giro=addDays(T,6);payments.push({id:uid('p'),cust:i.cust,inv:i.id,tgl:addDays(T,-2),jumlah:Math.round(i.jumlah*.4),metode:'transfer',diterima:customers.find(c=>c.id===i.cust).pic,status:'verified',verifiedBy:'u-mega'});}
-  if(unpaid[2]){unpaid[2].jto=addDays(T,2);}
-  payments.push({id:'p-pend',cust:'c1',inv:(invoices.find(i=>i.cust==='c1'&&!payments.some(p=>p.inv===i.id))||{}).id||null,tgl:T,jumlah:15e6,metode:'transfer',diterima:'u-rudi',status:'pending'});
-  const quotes=[
-    {id:'q1',no:'QT-5021',cust:'c2',sales:'u-fajar',tgl:addDays(T,-9),berlaku:addDays(T,5),proyek:'Ruko 3 lantai Batam Centre',jenisProyek:'Mall / Retail',items:[IT('c2','HIS-SW-INV-100',12,3),IT('c2','HIS-SW-INV-150',6,3),IT('c2','PHL-PNL-6060-36W',40)],ppn:true,status:'menang',orderId:'o1',catatan:'Nego final diskon tambahan 3% untuk AC'},
-    {id:'q2',no:'QT-5022',cust:'c3',sales:'u-fajar',tgl:addDays(T,-6),berlaku:addDays(T,8),proyek:'Perumahan Griya Batam Blok D (80 unit)',jenisProyek:'Perumahan / Hunian',items:[IT('c3','HIS-SW-STD-050',80),IT('c3','HIS-SW-STD-100',40),IT('c3','PHL-DL-4IN-9W',480),IT('c3','SIE-MCB-1P-10A',320),IT('c3','SIE-BOX-8G',80)],ppn:true,status:'nego',catatan:'Minta harga AC turun 2%, keputusan minggu depan'},
-    {id:'q3',no:'QT-5023',cust:'c4',sales:'u-lina',tgl:addDays(T,-4),berlaku:addDays(T,10),proyek:'Ballroom & lobby',jenisProyek:'Hotel',items:[IT('c4','HIS-CS-INV-500',4),IT('c4','HIS-CS-INV-300',6),IT('c4','PHL-DL-6IN-14W',120)],ppn:true,status:'terkirim',catatan:''},
-    {id:'q4',no:'QT-5019',cust:'c7',sales:'u-rudi',tgl:addDays(T,-25),berlaku:addDays(T,-11),proyek:'Workshop galangan kapal baru',jenisProyek:'Pabrik',items:[IT('c7','PHL-HB-200W',40),IT('c7','PHL-FL-150W',16),IT('c7','SIE-MCCB-3P-400A',2)],ppn:true,status:'kalah',alasan:'Kalah harga highbay (kompetitor merek lain)',catatan:''},
-    {id:'q5',no:'QT-5024',cust:'c6',sales:'u-rudi',tgl:T,berlaku:addDays(T,14),proyek:'Panel LVMDP pabrik elektronik',jenisProyek:'Pabrik',items:[IT('c6','SIE-MCCB-3P-630A',1),IT('c6','SIE-MCCB-3P-250A',4),IT('c6','SIE-MCB-3P-63A',12),IT('c6','SIE-KTR-40A',6)],ppn:true,status:'draft',catatan:''},
-  ];
-  orders.find(o=>o.id==='o1').quote='q1';
-  const grns=[
-    {id:'g1',no:'GRN-0412',tgl:T,brand:'Hisense',ref:'DO/HSI/26/11/0871',items:[{pid:pid('HIS-SW-INV-150'),q:20,sn:[]},{pid:pid('HIS-SW-INV-100'),q:20,sn:[]}],status:'menunggu_cek',by:'u-herman',checker:null,catatan:'Datang 1 truk, kondisi dus baik'},
-    {id:'g2',no:'GRN-0411',tgl:addDays(T,-5),brand:'Siemens',ref:'DO/SII/26/11/2215',items:[{pid:pid('SIE-MCB-1P-16A'),q:120,sn:[]},{pid:pid('SIE-MCB-1P-10A'),q:120,sn:[]}],status:'diterima',by:'u-herman',checker:'u-doni',catatan:''},
-  ];
-  // isi SN contoh utk GRN menunggu cek (dari packing list principal)
-  grns[0].items.forEach(it=>{for(let i=0;i<it.q;i++)it.sn.push('HS26'+String(900000+snc++));});
-  const claims=[
-    {id:'k1',no:'KLM-031',tgl:addDays(T,-4),cust:'c4',pid:(units.find(u=>u.cust==='c4')||{}).pid||pid('HIS-SW-INV-100'),sn:(units.find(u=>u.cust==='c4')||{}).sn||'',qty:1,keluhan:'Indoor tidak dingin, error code E5',status:'dikirim_principal',hasil:'Teknisi principal jadwal kunjungan',by:'u-lina'},
-    {id:'k2',no:'KLM-032',tgl:addDays(T,-1),cust:'c1',pid:pid('PHL-BLB-10.5W-CDL'),sn:'',qty:6,keluhan:'6 pcs mati dalam 2 bulan pemakaian',status:'diajukan',hasil:'',by:'u-rudi'},
-  ];
-  const visits=[
-    {id:'vs1',sales:'u-rudi',cust:'c1',tgl:addDays(T,-1),tipe:'kerjasama',tujuan:'Penagihan',hasil:'Transfer 15 jt hari ini, sisa minggu depan',foto:{name:'kunjungan_sinar.jpg',ts:nowTS()},lok:'-0.4936, 101.4167'},
-    {id:'vs2',sales:'u-fajar',cust:'c3',tgl:addDays(T,-2),tipe:'kerjasama',tujuan:'Follow up penawaran',hasil:'QT-5022 nego harga AC, minta revisi',foto:{name:'site_tenayan.jpg',ts:nowTS()},lok:''},
-    {id:'vs3',sales:'u-lina',cust:null,custNama:'Toko Listrik Abadi Jaya',tgl:addDays(T,-3),tipe:'baru',tujuan:'Perkenalan',hasil:'Tertarik jadi dealer Philips, daftar sebagai prospek',foto:null,lok:''},
-  ];
-  const ym=T.slice(0,7);
-  const targets=[{sales:'u-rudi',bulan:ym,omzet:450e6,tagihan:380e6},{sales:'u-fajar',bulan:ym,omzet:650e6,tagihan:500e6},{sales:'u-lina',bulan:ym,omzet:350e6,tagihan:300e6}];
-  const promos=[
-    {id:'pm1',nama:'Program Hisense Inverter',tipe:'cashback',nilai:2,min:50e6,scope:'AC Split Wall',aktif:true,ket:'Cashback 2% untuk pembelian AC split min. 50 jt'},
-    {id:'pm2',nama:'Philips Project Deal',tipe:'diskon',nilai:3,min:25e6,scope:'Philips',aktif:true,ket:'Diskon tambahan 3% untuk total lampu Philips ≥ 25 jt'},
-    {id:'pm3',nama:'Siemens Panel Builder',tipe:'hadiah',nilai:0,min:100e6,scope:'Siemens',aktif:false,ket:'Merchandise & training gratis untuk panel maker'},
-  ];
-  const D={users,brands,kats,products,units,customers,quotes,orders,sjs,invoices,payments,visits,targets,vehicles,promos,grns,moves,claims,settings,seq:{so,sj,inv,trip,qt:5025,grn:413,klm:33},me:null};seedVisits(D);return D;
-}
 function oTotalRaw(o){const sub=(o.items||[]).reduce((s,i)=>s+i.q*i.h,0);return sub+(o.ppn?Math.round(sub*(o.ppnRate||11)/100):0);}
 
 /* ===== STATE ===== */
@@ -322,15 +154,14 @@ function renderLogin(){
       <div class="lg:hidden mb-6">${LOGOIMG('h-16 p-1.5 border border-line')}</div>
       <h2 class="font-display font-extrabold text-2xl text-ink mb-1">Masuk</h2>
       <p class="text-slate text-sm mb-5">Login sesuai peran Anda.</p>
-      <label class="block mb-3"><span class="text-xs font-semibold text-slate block mb-1">Username</span><input id="lg-user" class="w-full rounded-lg border border-line bg-paper px-3 py-2.5 text-sm" placeholder="mis. ricky"></label>
-      <label class="block mb-4"><span class="text-xs font-semibold text-slate block mb-1">Password</span><input id="lg-pass" type="password" autocomplete="current-password" class="w-full rounded-lg border border-line bg-paper px-3 py-2.5 text-sm"></label>
-      <button onclick="doLogin()" class="w-full bg-blue text-white font-semibold py-2.5 rounded-lg hover:bg-blue2">Masuk</button>
-      <div id="lg-err" class="text-xs text-bad mt-2 h-4"></div>
-      <div class="mt-5 pt-4 border-t border-line"><p class="text-xs text-slate mb-2">Akun demo (klik untuk masuk · password <b>AltechDemo123!</b>):</p>
-        <div class="grid grid-cols-2 gap-1.5">${S.users.map(u=>`<button data-qlog="${esc(u.user)}" class="text-left text-[12px] bg-paper border border-line rounded-lg px-2.5 py-1.5 hover:border-blue"><b class="text-ink">${esc(u.nama)}</b> <span class="text-slate">· ${ROLES[u.role].t}</span></button>`).join('')}</div></div>
+      <form id="login-form">
+      <label class="block mb-3"><span class="text-xs font-semibold text-slate block mb-1">Username</span><input id="lg-user" class="w-full rounded-lg border border-line bg-paper px-3 py-2.5 text-sm" name="username" autocomplete="username" required></label>
+      <label class="block mb-4"><span class="text-xs font-semibold text-slate block mb-1">Password</span><input id="lg-pass" name="password" type="password" required autocomplete="current-password" class="w-full rounded-lg border border-line bg-paper px-3 py-2.5 text-sm"></label>
+      <button type="submit" class="w-full bg-blue text-white font-semibold py-2.5 rounded-lg hover:bg-blue2">Masuk</button>
+      <div id="lg-err" role="alert" class="text-xs text-bad mt-2 h-4"></div>
+      </form>
     </div></div></div>`;
-  $$('[data-qlog]').forEach(b=>b.onclick=()=>{$('#lg-user').value=b.dataset.qlog;$('#lg-pass').value='AltechDemo123!';doLogin();});
-  $('#lg-pass').onkeydown=e=>{if(e.key==='Enter')doLogin();};
+  $('#login-form').onsubmit=e=>{e.preventDefault();doLogin();};
 }
 /* ===== UI HELPERS ===== */
 function modal(title,bodyHTML,opts={}){$('#modalRoot').innerHTML=`<div class="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-3 sm:p-6 overflow-y-auto"><div class="absolute inset-0 bg-deep/60" onclick="closeModal()"></div><div class="relative bg-paper rounded-2xl shadow-2xl w-full ${opts.xl?'max-w-5xl':opts.wide?'max-w-3xl':'max-w-lg'} my-4 fade"><div class="flex items-center justify-between px-5 py-3.5 border-b border-line sticky top-0 bg-paper rounded-t-2xl z-10"><h3 class="font-display font-bold text-ink">${title}</h3><button onclick="closeModal()" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-cream text-slate">✕</button></div><div class="p-5">${bodyHTML}</div></div></div>`;}
@@ -916,61 +747,6 @@ const activeVisit=sid=>S.visits.find(v=>v.sales===sid&&v.status==='berlangsung')
 const salesList=()=>S.users.filter(u=>u.role==='sales');
 function visitFlags(v){const f=[];const d=vDur(v);if(d!=null&&d<5)f.push('Durasi < 5 menit');if(v.cin&&!v.cin.lok)f.push('Tanpa GPS');if(v.cin&&v.cin.fotoAge)f.push('Foto bukan diambil saat itu ('+v.cin.fotoAge+')');const c=v.cust?cust(v.cust):null;if(c&&c.lok&&v.cin&&v.cin.lok){const k=distKm(pLL(c.lok),pLL(v.cin.lok));if(k!=null&&k>1)f.push(`Lokasi ${k.toFixed(1)} km dari toko`);}if(v.cin&&!v.cin.foto&&!v.cin.fotoName)f.push('Tanpa foto');return f;}
 
-/* ---------- SEED ---------- */
-function seedVisits(D){const T=today(),R=rng(77);const pick=a=>a[Math.floor(R()*a.length)];
-  const jit=(ll,j)=>(ll[0]+(R()-.5)*j).toFixed(5)+', '+(ll[1]+(R()-.5)*j).toFixed(5);
-  [{id:'c9',nama:'Toko Mitra Listrik',tipe:'Toko Elektrikal',grup:'dealer',pic:'u-rudi',area:'Batam · Nongsa',kontak:'Pak Robert',hp:'0812-7611-9909',alamat:'Jl. Hang Kesturi No. 210'},
-   {id:'c10',nama:'CV Prima Elektrindo',tipe:'Kontraktor MEP',grup:'proyek',pic:'u-fajar',area:'Batam · Sekupang',kontak:'Ir. Dedi',hp:'0813-6522-1010',alamat:'Jl. Ahmad Yani No. 77'},
-   {id:'c11',nama:'Toko Jaya Lampu Tanjungpinang',tipe:'Toko Elektrikal',grup:'dealer',pic:'u-lina',area:'Bintan / Tanjungpinang',kontak:'Bu Mei',hp:'0852-6512-1111',alamat:'Jl. Ir. Sutami, Tanjungpinang'},
-   {id:'c12',nama:'Toko Elektrik Sentosa',tipe:'Toko Elektrikal',grup:'dealer',pic:'u-rudi',area:'Batam · Bengkong',kontak:'Ko Hendra',hp:'0811-7533-1212',alamat:'Jl. Bengkong Laut No. 4'}].forEach(c=>D.customers.push(Object.assign({email:'',npwp:'-',ktp:'1471xxxxxxxx',ktpFoto:{name:'ktp.jpg',ts:'arsip'},npwpFoto:null,limit:60e6,top:30,status:'aktif',last:null},c)));
-  D.customers.forEach(c=>{if(!c.lok)c.lok=jit(AREA_LL[c.area]||AREA_LL['Batam · Sekupang'],.008);});
-  const byS={};D.customers.forEach(c=>(byS[c.pic]=byS[c.pic]||[]).push(c));
-  const PROS=['Toko Listrik Harapan','UD Sinar Baru','CV Cahaya Teknik','Toko Bangunan Maju Bersama','Toko Lampu Gemilang','PT Bangun Karya Kepri','Toko Listrik Barokah','Toko Elektronik Rezeki','CV Duta Mekanikal'];
-  const KOMP=['Panasonic, Daikin','Schneider, Chint','Osram, Hannochs','LG, Sharp','ABB','Polytron, Gree','Broco, Hager'];
-  const KAT=D.kats.map(k=>k.nama);
-  D.plans=[];D.visits=[];let pn=1,vn=1;
-  const SALES=['u-rudi','u-fajar','u-lina'];
-  const msOf=(tgl,min)=>{const d=new Date(tgl+'T00:00:00');d.setMinutes(min);return d.getTime();};
-  const mkVisit=(sales,tgl,startMin,dur,o)=>{const c=o.cust?D.customers.find(x=>x.id===o.cust):null;const baseLL=c?pLL(c.lok):AREA_LL[o.area||'Batam · Batam Kota'];
-    const v=Object.assign({id:'vs'+(vn++),sales,tgl,plan:null,cust:null,baru:null,tipe:c?'lama':'baru',status:'selesai',cin:{ms:msOf(tgl,startMin),lok:R()<.05?'':jit(baseLL,.0015),foto:null,fotoName:'checkin_'+tgl.replace(/-/g,'')+'_'+vn+'.jpg',fotoAge:''},cout:{ms:msOf(tgl,startMin+dur)},agenda:['Presentasi produk'],bertemu:c?(c.kontak||'Pemilik'):'Pemilik toko',jabatan:pick(['Pemilik','Purchasing','Kepala toko']),hasil:'hangat',potensi:0,orderId:null,tagih:null,janji:null,minat:[pick(KAT)],kompetitor:R()<.4?pick(KOMP):'',hargaKomp:'',next:null,catatan:''},o);
-    if(v.cust)v.tipe='lama';if(R()<.03&&v.cin.lok){v.cin.lok=jit(baseLL,.04);}D.visits.push(v);return v;};
-  const mkPlan=(sales,tgl,urut,o)=>{const p=Object.assign({id:'pl'+(pn++),sales,tgl,urut,cust:null,baru:null,agenda:['Presentasi produk'],tOrder:0,tTagih:0,catatan:'',status:'rencana',alasan:'',by:sales,visit:null},o);D.plans.push(p);return p;};
-  // event dari data: pembayaran & order 14 hari terakhir
-  const ev={};const k=(s,t)=>s+'|'+t;
-  D.payments.filter(p=>p.status==='verified'&&p.tgl>=addDays(T,-13)&&p.tgl<T).forEach(p=>{const c=D.customers.find(x=>x.id===p.cust);if(!c||!SALES.includes(c.pic))return;(ev[k(c.pic,p.tgl)]=ev[k(c.pic,p.tgl)]||[]).push({type:'pay',p,c});});
-  D.orders.filter(o=>o.tgl>=addDays(T,-13)&&o.tgl<T&&SALES.includes(o.sales)).forEach(o=>(ev[k(o.sales,o.tgl)]=ev[k(o.sales,o.tgl)]||[]).push({type:'order',o,c:D.customers.find(x=>x.id===o.cust)}));
-  for(let d=13;d>=1;d--){const tgl=addDays(T,-d);if(new Date(tgl+'T00:00:00').getDay()===0)continue;
-    SALES.forEach(s=>{let t=8*60+50+Math.floor(R()*25);const mine=byS[s]||[];const evs=ev[k(s,tgl)]||[];const n=Math.max(evs.length,3+Math.floor(R()*3));const used=new Set();let urut=1;
-      for(let i=0;i<n;i++){const e=evs[i];let c=e?e.c:null,o={};
-        if(!e){if(R()<.22){o={baru:{nama:pick(PROS),area:pick(Object.keys(AREA_LL).slice(0,7)),alamat:'-',kontak:'Pemilik',hp:''},area:null};o.area=o.baru.area;o.agenda=['Perkenalan toko baru','Presentasi produk'];o.hasil=pick(['hangat','hangat','panas','dingin','tidak']);}
-          else{c=pick(mine.filter(x=>!used.has(x.id)))||pick(mine);o.agenda=[pick(['Presentasi produk','Aktivasi / repeat order','Cek stok & display','Follow up penawaran','Survey proyek'])];o.hasil=pick(['janji','janji','panas','hangat','hangat','dingin','tidak']);}}
-        if(c){used.add(c.id);o.cust=c.id;}
-        if(e&&e.type==='pay'){o.agenda=['Penagihan'];o.hasil=pick(['hangat','janji']);o.tagih={jumlah:e.p.jumlah,metode:e.p.metode,inv:e.p.inv?[e.p.inv]:[]};}
-        if(e&&e.type==='order'){o.agenda=['Ambil order'];o.hasil='deal';o.orderId=e.o.id;o.potensi=0;}
-        if(o.hasil==='panas'||o.hasil==='janji')o.potensi=Math.round((5+R()*60))*1e6;
-        const dur=R()<.05?3:12+Math.floor(R()*40);
-        const v=mkVisit(s,tgl,t,dur,o);if(e&&e.type==='pay'){e.p.visit=v.id;e.p.diterima=s;}if(e&&e.type==='order'){e.o.visit=v.id;}
-        if(R()<.85){const p=mkPlan(s,tgl,urut++,{cust:v.cust,baru:v.baru?{nama:v.baru.nama,area:v.baru.area}:null,agenda:v.agenda.slice(),visit:v.id});v.plan=p.id;}
-        if(o.hasil==='janji'&&R()<.6){v.next={ket:'Konfirmasi PO',tgl:addDays(tgl,3)};}
-        t+=dur+15+Math.floor(R()*35);}
-      if(R()<.35)mkPlan(s,tgl,urut++,{cust:pick(mine).id,agenda:['Aktivasi / repeat order']});
-      if(R()<.12)mkPlan(s,tgl,urut++,{cust:pick(mine).id,agenda:['Presentasi produk'],status:'batal',alasan:'Toko tutup'});});}
-  // hari ini — relatif ke jam sekarang
-  const now=new Date(),nowMin=Math.max(11*60+30,now.getHours()*60+now.getMinutes());
-  const P=(s,u,c,ag,extra)=>mkPlan(s,T,u,Object.assign({cust:c,agenda:ag},extra||{}));
-  const r1=P('u-rudi',1,'c1',['Penagihan','Ambil order'],{tTagih:15e6}),r2=P('u-rudi',2,'c9',['Aktivasi / repeat order']),r3=P('u-rudi',3,'c6',['Follow up penawaran'],{tOrder:150e6});P('u-rudi',4,'c12',['Cek stok & display','Ambil order']);P('u-rudi',5,null,['Perkenalan toko baru'],{baru:{nama:'Toko Listrik Harapan',area:'Batam · Batam Kota'}});
-  const va=mkVisit('u-rudi',T,Math.max(8*60,nowMin-170),32,{cust:'c1',plan:r1.id,agenda:['Penagihan','Ambil order'],hasil:'janji',potensi:25e6,tagih:{jumlah:15e6,metode:'cash',inv:[]},jabatan:'Pemilik',catatan:'Bayar cash 15 jt, sisa minggu depan. Minta harga Downlight 4" untuk 3 toko cabang.',next:{ket:'Ambil sisa pembayaran + PO Downlight',tgl:addDays(T,5)},kompetitor:'Hannochs, Osram'});r1.visit=va.id;
-  const pp=D.payments.find(p=>p.id==='p-pend');if(pp){pp.metode='cash';pp.visit=va.id;pp.diterima='u-rudi';va.tagih.inv=pp.inv?[pp.inv]:[];}
-  const vb=mkVisit('u-rudi',T,Math.max(8*60+50,nowMin-110),24,{cust:'c9',plan:r2.id,agenda:['Aktivasi / repeat order'],hasil:'panas',potensi:18e6,minat:['MCB','LED Bulb'],kompetitor:'Chint',hargaKomp:'MCB Chint 1P 16A ± Rp 38rb'});r2.visit=vb.id;
-  const f1=P('u-fajar',1,'c3',['Follow up penawaran','Survey proyek'],{tOrder:394e6}),f2=P('u-fajar',2,'c10',['Presentasi produk']);P('u-fajar',3,'c2',['Penagihan']);P('u-fajar',4,null,['Perkenalan toko baru'],{baru:{nama:'CV Duta Mekanikal',area:'Batam · Lubuk Baja'}});
-  const vf=mkVisit('u-fajar',T,Math.max(8*60+30,nowMin-140),55,{cust:'c3',plan:f1.id,agenda:['Follow up penawaran','Survey proyek'],hasil:'panas',potensi:394e6,jabatan:'Purchasing',catatan:'QT-5022 masuk tahap final, minta diskon AC +2%. Site Blok D sudah pengecoran lt.1.',next:{ket:'Kirim revisi QT-5022',tgl:addDays(T,1)}});f1.visit=vf.id;
-  const vg=mkVisit('u-fajar',T,Math.max(9*60,nowMin-25),0,{cust:'c10',plan:f2.id,status:'berlangsung',cout:null,agenda:['Presentasi produk'],hasil:''});f2.visit=vg.id;
-  P('u-lina',1,'c4',['Follow up penawaran'],{tOrder:150e6});P('u-lina',2,'c8',['Perkenalan toko baru','Presentasi produk']);P('u-lina',3,'c5',['Penagihan'],{tTagih:2e6});P('u-lina',4,'c11',['Aktivasi / repeat order']);
-  // rencana 5 hari ke depan
-  for(let d=1;d<=6;d++){const tgl=addDays(T,d);if(new Date(tgl+'T00:00:00').getDay()===0)continue;SALES.forEach(s=>{const mine=(byS[s]||[]).slice().sort(()=>R()-.5);const n=2+Math.floor(R()*3);for(let i=0;i<n;i++)mkPlan(s,tgl,i+1,{cust:mine[i%mine.length].id,agenda:[pick(['Presentasi produk','Aktivasi / repeat order','Penagihan','Follow up penawaran'])]});});}
-  D.visits.filter(v=>v.next&&v.next.tgl>T).forEach(v=>{const p=mkPlan(v.sales,v.next.tgl,9,{cust:v.cust,baru:v.baru?{nama:v.baru.nama,area:v.baru.area}:null,agenda:['Follow up penawaran'],catatan:v.next.ket});v.next.plan=p.id;});
-  D.visits.forEach(v=>{if(v.cust){const c=D.customers.find(x=>x.id===v.cust);if(c&&(!c.lastVisit||c.lastVisit<v.tgl))c.lastVisit=v.tgl;}});
-}
 
 /* ---------- STATE UI ---------- */
 let KV={sales:'',date:'',range:14,hasil:'',tab:''};
@@ -1335,7 +1111,7 @@ async function demoRequest(path, options = {}) {
 
 async function load() {
     const result = await demoRequest('/demo');
-    S = result.state || {users: result.users};
+    S = result.state || {};
     S.me = result.me || null;
     version = result.version || 0;
 

@@ -13,12 +13,6 @@
       "role": "owner"
     },
     {
-      "id": "u-mega",
-      "nama": "Siska",
-      "role": "admin",
-      "user": "siska"
-    },
-    {
       "id": "u-rudi",
       "nama": "Ricky",
       "role": "sales",
@@ -35,30 +29,6 @@
       "nama": "Derrick",
       "role": "sales",
       "user": "derrick"
-    },
-    {
-      "id": "u-herman",
-      "nama": "Budi",
-      "role": "gudang",
-      "user": "budi"
-    },
-    {
-      "id": "u-doni",
-      "nama": "Joko",
-      "role": "checker",
-      "user": "joko"
-    },
-    {
-      "id": "u-asep",
-      "nama": "Rahmat",
-      "role": "supir",
-      "user": "rahmat"
-    },
-    {
-      "id": "u-yusuf",
-      "nama": "Dedi",
-      "role": "supir",
-      "user": "dedi"
     }
   ],
   "brands": [

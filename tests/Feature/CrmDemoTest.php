@@ -12,6 +12,8 @@ class CrmDemoTest extends TestCase
     public function test_demo_accounts_use_laravel_sessions_and_roles(): void
     {
         $this->seed();
+        $this->assertDatabaseCount('users', 5);
+        $this->postJson('/demo/login', ['username' => 'siska', 'password' => 'AltechDemo123!'])->assertUnprocessable();
 
         foreach (['owner1' => 'owner', 'owner2' => 'owner', 'ricky' => 'sales', 'erpis' => 'sales', 'derrick' => 'sales'] as $username => $role) {
             $credentials = ['username' => $username, 'password' => 'AltechDemo123!'];
@@ -19,7 +21,7 @@ class CrmDemoTest extends TestCase
             $this->postJson('/demo/login', $credentials)->assertNoContent();
             $this->getJson('/demo')->assertOk()->assertJsonPath('me.role', $role);
             $this->postJson('/demo/logout')->assertNoContent();
-            $this->getJson('/demo')->assertJsonMissingPath('state');
+            $this->getJson('/demo')->assertExactJson(['state' => null]);
         }
     }
 

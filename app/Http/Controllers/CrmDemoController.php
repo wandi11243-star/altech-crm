@@ -16,10 +16,7 @@ class CrmDemoController extends Controller
     public function load(Request $request)
     {
         if (! $request->user()) {
-            return response()->json([
-                'users' => DB::table('users')->whereNotNull('crm_id')
-                    ->get(['username as user', 'name as nama', 'role']),
-            ]);
+            return response()->json(['state' => null]);
         }
 
         $row = DB::table('crm_demo_states')->find(1);

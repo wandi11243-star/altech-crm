@@ -36,7 +36,23 @@ class DatabaseSeeder extends Seeder
                 ]);
             }
 
+            $accountsToRemove = DB::table('users')->whereNotIn('id', function ($query) use ($data) {
+                $query->select('id')->from('users')->whereIn('crm_id', array_column($data['users'], 'id'));
+            });
+            $removedIds = (clone $accountsToRemove)->pluck('id');
+            DB::table('sessions')->whereIn('user_id', $removedIds)->delete();
+            DB::table('users')->whereIn('id', $removedIds)->delete();
+
             DB::table('crm_demo_states')->insertOrIgnore(['id' => 1, 'payload' => $json]);
+            $row = DB::table('crm_demo_states')->lockForUpdate()->find(1);
+            $state = json_decode($row->payload, true, flags: JSON_THROW_ON_ERROR);
+            if ($state['users'] != $data['users']) {
+                $state['users'] = $data['users'];
+                DB::table('crm_demo_states')->where('id', 1)->update([
+                    'payload' => json_encode($state, JSON_THROW_ON_ERROR),
+                    'version' => $row->version + 1,
+                ]);
+            }
         });
     }
 }

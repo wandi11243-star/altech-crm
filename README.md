@@ -18,7 +18,7 @@ Demo lokal Laravel 13 berdasarkan ALTECH_CRM.html. Jalankan dengan PHP 8.4, Comp
 | Erpis | erpis | Sales |
 | Derrick | derrick | Sales |
 
-Password demo semua akun adalah `AltechDemo123!`. Akun contoh Admin, Kepala Gudang, Checker, dan Supir tersedia di halaman masuk untuk mencoba alur pengiriman serta penerimaan barang.
+Masukkan username dan password secara manual. Password demo kelima akun adalah `AltechDemo123!`.
 
 Seeder dapat dijalankan kembali tanpa mereset perubahan. Gunakan `php artisan test` untuk menguji login, pemisahan sesi, persistensi lintas akun, dan konflik penyimpanan.
 
