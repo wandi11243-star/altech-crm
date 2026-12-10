@@ -1,9 +1,74 @@
 @import 'tailwindcss';
 
-@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
-@source '../../storage/framework/views/*.php';
+/* Kelas di crm-demo.js dibentuk di browser, jadi file itu ikut dipindai. */
+@source '../../public/crm-demo.js';
+@source '../views';
+/* Kelas yang namanya dirangkai saat runtime. */
+@source inline('bg-{ok,warn,bad,info,blue}');
+@source inline('text-{ink,blue,warn,bad,ok,info}');
+@source inline('{md,lg,xl}:grid-cols-{1,2,3}');
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+    --color-deep: #121418;
+    --color-navy: #1E2128;
+    --color-navy2: #2D313A;
+    --color-ink: #16181D;
+    --color-blue: #D92E35;
+    --color-blue2: #B0232A;
+    --color-sky: #F59A9E;
+    --color-skysoft: #FDEEEF;
+    --color-red: #D92E35;
+    --color-reddim: #A51F25;
+    --color-cream: #F5F5F7;
+    --color-paper: #FFFFFF;
+    --color-slate: #62656E;
+    --color-line: #E6E6EA;
+    --color-ok: #2F9E6B;
+    --color-warn: #D08A1E;
+    --color-bad: #C62828;
+    --color-info: #2563EB;
+    --color-his: #0EA5A0;
+    --color-phl: #2563EB;
+    --color-sie: #C2780A;
+    --font-display: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-sans: Inter, system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+@layer base {
+    /* Perilaku Tailwind 3 yang dipakai prototipe. */
+    *, ::after, ::before, ::backdrop { border-color: var(--color-line); }
+    button, [role='button'] { cursor: pointer; }
+    button:disabled { cursor: default; }
+    input::placeholder, textarea::placeholder { color: #9ca3af; }
+
+    body { background: #F0F0F3; font-family: var(--font-sans); color: var(--color-ink); }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--color-red) !important; box-shadow: 0 0 0 3px rgba(217, 46, 53, .14); }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-thumb { background: #c5ccd8; border-radius: 6px; }
+}
+
+@layer components {
+    .u-label { letter-spacing: .16em; text-transform: uppercase; font-family: var(--font-mono); }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .fade { animation: fade-in .28s ease both; }
+    .grid-bg {
+        background-image: linear-gradient(rgba(255, 255, 255, .05) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .05) 1px, transparent 1px);
+        background-size: 28px 28px;
+    }
+    /* Bisa di-scroll, tapi scrollbar-nya tidak terlihat. */
+    .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    #printArea { display: none; }
+}
+
+@keyframes fade-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+}
+
+@media print {
+    body * { visibility: hidden; }
+    #printArea, #printArea * { visibility: visible; }
+    #printArea { display: block !important; position: absolute; left: 0; top: 0; width: 100%; padding: 24px; }
 }

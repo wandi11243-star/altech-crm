@@ -241,6 +241,27 @@ class CrmDemoTest extends TestCase
         $this->getJson('/demo/reports/finance')->assertForbidden();
     }
 
+    public function test_pages_send_security_headers_without_inline_scripts(): void
+    {
+        $page = $this->get('/')->assertOk()
+            ->assertHeader('X-Frame-Options', 'DENY')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+        $policy = $page->headers->get('Content-Security-Policy');
+        $this->assertStringContainsString("frame-ancestors 'none'", $policy);
+        $this->assertStringNotContainsString("script-src 'self' 'unsafe-inline'", $policy);
+        preg_match("/'nonce-([^']+)'/", $policy, $nonce);
+        $this->assertNotEmpty($nonce);
+
+        // Setiap <script> di halaman harus dari server sendiri dan membawa nonce yang sama.
+        preg_match_all('/<script\b[^>]*>/', $page->getContent(), $scripts);
+        foreach ($scripts[0] as $tag) {
+            $this->assertStringContainsString('nonce="'.$nonce[1].'"', $tag);
+            $this->assertDoesNotMatchRegularExpression('/src="https?:/', $tag);
+        }
+        $this->assertStringNotContainsString('cdn.tailwindcss.com', $page->getContent());
+        $this->assertStringNotContainsString('fonts.googleapis.com', $page->getContent());
+    }
+
     public function test_login_data_leaves_out_orders_invoices_and_payments(): void
     {
         $this->seed();

@@ -79,6 +79,12 @@
         "allow-plugins": {
             "pestphp/pest-plugin": true,
             "php-http/discovery": true
+        },
+        "audit": {
+            "ignore": {
+                "GHSA-78fx-h6xr-vch4": "Rentang di advisory salah tulis (>=12|<12.1.1); celah hanya di 12.0-12.1.0. Terpasang 13.x.",
+                "GHSA-5wcm-3v2w-8362": "Rentang di advisory salah tulis (>=12.45.0|<13.27.0); diperbaiki di 13.27.0. Terpasang 13.46.0."
+            }
         }
     },
     "minimum-stability": "stable",

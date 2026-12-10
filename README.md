@@ -4,7 +4,7 @@ Demo lokal Laravel 13 berdasarkan ALTECH_CRM.html. Jalankan dengan PHP 8.4, Comp
 
 ## Jalankan demo
 
-1. Jalankan `composer install`.
+1. Jalankan `composer install`, lalu `npm ci` dan `npm run build` (Tailwind dan font dibuild lokal, tidak memakai CDN).
 2. Salin `.env.example` ke `.env` dan jalankan `php artisan key:generate`.
 3. Buat file kosong `database/database.sqlite` jika belum ada.
 4. Jalankan `php artisan migrate --seed`.
