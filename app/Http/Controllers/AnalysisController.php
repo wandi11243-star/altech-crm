@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Access;
 use App\Models\CrmCustomer;
 use App\Models\CrmInvoice;
 use App\Models\CrmOrder;
@@ -25,7 +26,7 @@ class AnalysisController extends Controller
     public function performance(Request $request)
     {
         $user = $request->user();
-        abort_unless($user?->crm_id && in_array($user->role, ['owner', 'sales'], true), 403);
+        Access::authorize($user, 'target');
 
         return response()->json([
             'reps' => (object) $this->reps($user->role === 'sales' ? [$user->crm_id] : $this->salesIds()),
@@ -35,7 +36,7 @@ class AnalysisController extends Controller
     public function analysis(Request $request)
     {
         $user = $request->user();
-        abort_unless($user?->crm_id && $user->role === 'owner', 403);
+        Access::authorize($user, 'analisa');
         $section = $request->validate([
             'section' => ['required', 'in:rekomendasi,brand,sku,pelanggan,tim'],
         ])['section'];

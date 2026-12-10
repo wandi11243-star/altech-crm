@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccessController;
 use App\Http\Controllers\AlertController;
 use App\Http\Controllers\AnalysisController;
 use App\Http\Controllers\CatalogPageController;
@@ -18,6 +19,8 @@ if (app()->environment('local', 'testing')) {
     Route::get('/demo/invoices', [FinancePageController::class, 'invoices']);
     Route::get('/demo/payments', [FinancePageController::class, 'payments']);
     Route::get('/demo/alerts', AlertController::class);
+    Route::get('/demo/access', [AccessController::class, 'show']);
+    Route::put('/demo/access', [AccessController::class, 'update']);
     Route::get('/demo/records', RecordsController::class);
     Route::get('/demo/dashboard',[ReportController::class, 'dashboard']);
     Route::get('/demo/reports/finance', [ReportController::class, 'finance']);

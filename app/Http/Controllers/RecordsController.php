@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Access;
 use App\Models\CrmInvoice;
 use App\Models\CrmOrder;
 use App\Models\CrmPayment;
@@ -17,9 +18,12 @@ class RecordsController extends Controller
 {
     private const RUNNING = ['baru', 'disetujui', 'surat_jalan', 'dikirim'];
 
+    /** Layar yang membaca order, invoice, dan pembayaran. */
+    public const PAGES = ['dash', 'pelanggan', 'kunjungan', 'penawaran', 'penjualan', 'katalog', 'stok', 'garansi', 'suratjalan', 'gudang', 'pengantaran', 'piutang', 'verifikasi'];
+
     public function __invoke(Request $request)
     {
-        abort_unless($request->user()?->crm_id, 403);
+        Access::authorize($request->user(), self::PAGES);
 
         $wanted = $request->validate([
             'active' => ['sometimes', 'boolean'],

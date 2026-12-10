@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Access;
 use App\Models\CrmOrder;
 use Illuminate\Http\Request;
 
@@ -10,7 +11,7 @@ class OrderPageController extends Controller
     public function __invoke(Request $request)
     {
         $user = $request->user();
-        abort_unless($user?->crm_id && in_array($user->role, ['owner', 'admin', 'sales'], true), 403);
+        Access::authorize($user, 'penjualan');
 
         $filters = $request->validate([
             'status' => ['nullable', 'in:semua,baru,disetujui,surat_jalan,dikirim,selesai'],

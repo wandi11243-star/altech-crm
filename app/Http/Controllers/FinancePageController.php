@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Access;
 use App\Models\CrmCustomer;
 use App\Models\CrmInvoice;
 use App\Models\CrmOrder;
@@ -15,7 +16,7 @@ class FinancePageController extends Controller
     public function invoices(Request $request)
     {
         $user = $request->user();
-        abort_unless($user?->crm_id && in_array($user->role, ['owner', 'admin', 'sales'], true), 403);
+        Access::authorize($user, 'piutang');
         $filters = $request->validate([
             'section' => ['required', 'in:open,closed'],
             'page' => ['sometimes', 'integer', 'min:1'],
@@ -84,7 +85,7 @@ class FinancePageController extends Controller
     public function payments(Request $request)
     {
         $user = $request->user();
-        abort_unless($user?->crm_id && in_array($user->role, ['owner', 'admin'], true), 403);
+        Access::authorize($user, 'verifikasi');
         $filters = $request->validate([
             'status' => ['required', 'in:pending,verified'],
             'page' => ['sometimes', 'integer', 'min:1'],

@@ -96,6 +96,19 @@ const NAV=[
   {k:'pengaturan',t:'Pengaturan',g:'Sistem',roles:['owner','admin']},
 ];
 let route='dash',tab='';
+/* Hak akses per halaman dari server: none / view / edit. Server tetap memeriksa ulang setiap permintaan. */
+const can=(k,l='view')=>{const a=(S.me&&S.me.access||{})[k]||'none';return l==='edit'?a==='edit':a!=='none';};
+const ACT_PAGE={'order-new':'penjualan','penjualan-new':'penjualan','order-approve':'penjualan','order-cancel':'penjualan',
+  'quote-new':'penawaran','quote-edit':'penawaran','quote-order':'penawaran','quote-approve':'penawaran','quote-status':'penawaran',
+  'cust-new':'pelanggan','cust-edit':'pelanggan','cust-approve':'pelanggan',
+  'sj-create':'suratjalan','sj-edit':'suratjalan','trip-new':'gudang','trip-kirim':'gudang','kirim-foto':'pengantaran','kirim-selesai':'pengantaran',
+  'pay':'piutang','kas-approve':'verifikasi','kas-reject':'verifikasi',
+  'prod-new':'katalog','prod-edit':'katalog','kat-new':'katalog','kat-edit':'katalog','kat-brand':'katalog','csv-import':'katalog',
+  'opname':'stok','grn-new':'stok','claim-new':'garansi','claim-upd':'garansi','promo-new':'promo','promo-del':'promo','promo-toggle':'promo',
+  'set-umum':'pengaturan','set-pajak':'pengaturan','set-grup':'pengaturan','prole-toggle':'pengaturan','veh-new':'pengaturan','veh-edit':'pengaturan','veh-del':'pengaturan','veh-toggle':'pengaturan',
+  'top-add':'pengaturan','top-del':'pengaturan','area-add':'pengaturan','area-del':'pengaturan','tipe-add':'pengaturan','tipe-del':'pengaturan','jp-add':'pengaturan','jp-del':'pengaturan',
+  'target-edit':'target','visit-new':'kunjungan','visit-start':'kunjungan','visit-end':'kunjungan','plan-new':'kunjungan','plan-cancel':'kunjungan','plan-saran':'kunjungan'};
+const actAllowed=cmd=>!ACT_PAGE[cmd]||can(ACT_PAGE[cmd],'edit');
 const LOGOIMG=c=>`<div class="bg-white rounded-lg ${c} w-fit"><img src="${LOGO}" alt="Altech" class="h-full w-auto"></div>`;
 
 /* ===== SHELL ===== */
@@ -170,7 +183,7 @@ function navigateTo(button) {
 
 function render(){
   if(!S.me){renderLogin();return;}
-  const role=S.me.role,items=NAV.filter(n=>n.roles.includes(role));
+  const role=S.me.role,items=NAV.filter(n=>can(n.k));
   if(!items.find(n=>n.k===route))route=items[0].k;
   $('#app').innerHTML=`<div class="flex min-h-screen">
     <aside class="hidden md:flex flex-col w-64 bg-deep grid-bg text-white shrink-0 sticky top-0 h-screen">
@@ -228,6 +241,7 @@ const CALLS={
   pick:el=>document.getElementById(el.dataset.arg).click(),
   ffSave:()=>window.__ffcb&&window.__ffcb(),
   act:el=>handleAct(el.dataset.arg),
+  aksesSave:el=>aksesSave(el),
   closeAct:el=>{closeModal();handleAct(el.dataset.arg);},
   fifo:el=>fifoSN(el),
   edSet:el=>edSet(+el.dataset.i,el.dataset.k,el.value),
@@ -814,8 +828,22 @@ function anTim(d){const supir=S.users.filter(u=>u.role==='supir').map(u=>[u.nama
 
 /* ===== PENGATURAN ===== */
 function mPengaturan(role){tab=tab||'umum';
-  return `${sTitle('Pengaturan')}${tabs([['umum','Perusahaan & Pajak'],['harga','Grup Harga & Hak'],['tim','Tim & Peran'],['mobil','Armada'],['target','Target Sales'],['lain','TOP & Area']],tab)}${{umum:setUmum,harga:setHarga,tim:setTim,mobil:setMobil,target:setTarget,lain:setLain}[tab]()}
+  return `${sTitle('Pengaturan')}${tabs([['umum','Perusahaan & Pajak'],['harga','Grup Harga & Hak'],['tim','Tim & Peran'],['mobil','Armada'],['target','Target Sales'],['lain','TOP & Area'],...(role==='owner'?[['akses','Hak Akses']]:[])],tab)}${({umum:setUmum,harga:setHarga,tim:setTim,mobil:setMobil,target:setTarget,lain:setLain,akses:setAkses}[tab]||setUmum)()}
   <div class="mt-6 text-xs text-slate"></div>`;}
+/* Hak akses per peran: tabel halaman × peran, disimpan di server. */
+let AKSES=null;
+function setAkses(){if(S.me.role!=='owner')return '';window.__after=loadAkses;return `<div id="aksesBox">${loadingBox('Memuat hak akses...')}</div>`;}
+async function loadAkses(){const box=$('#aksesBox');if(!box)return;
+  try{AKSES=await demoRequest('/demo/access');if(box.isConnected)box.innerHTML=aksesTable();}
+  catch(error){if(box.isConnected)showRetry(box,error,()=>{box.innerHTML=loadingBox('Memuat hak akses...');loadAkses();});}}
+function aksesTable(){const roles=AKSES.roles.filter(r=>r!=='owner');const lv=[['none','Tidak ada'],['view','Lihat'],['edit','Edit']];
+  const rows=Object.entries(AKSES.pages).map(([k,label])=>`<tr class="border-b border-line last:border-0"><td class="py-2.5 pr-4 font-medium text-ink whitespace-nowrap">${esc(label)}</td>${roles.map(r=>`<td class="py-2 px-2"><select data-ak="${r}|${k}" aria-label="${esc(label)} untuk ${esc(ROLES[r].t)}" class="w-full min-w-[7rem] rounded-lg border border-line bg-cream px-2.5 py-1.5 text-sm">${lv.map(([v,t])=>`<option value="${v}" ${AKSES.matrix[r][k]===v?'selected':''}>${t}</option>`).join('')}</select></td>`).join('')}</tr>`).join('');
+  return panel('Hak akses per peran',`<p class="text-sm text-slate mb-4">Atur halaman yang boleh dibuka tiap peran. <b>Lihat</b> hanya bisa membaca, <b>Edit</b> bisa menambah dan mengubah data. Owner selalu punya akses penuh.</p>
+  <div class="overflow-x-auto -mx-1 px-1"><table class="w-full text-sm"><thead><tr class="text-xs text-slate border-b border-line"><th class="text-left py-2 pr-4">Halaman</th>${roles.map(r=>`<th class="text-left py-2 px-2">${esc(ROLES[r].t)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
+  <div class="flex flex-wrap gap-2 mt-4"><button data-call="aksesSave" class="bg-navy text-white font-semibold py-2.5 px-4 rounded-lg text-sm">Simpan hak akses</button><span class="text-xs text-slate self-center">Perubahan berlaku saat pengguna memuat ulang halaman.</span></div>`);}
+async function aksesSave(btn){const matrix={};$$('[data-ak]').forEach(el=>{const [r,k]=el.dataset.ak.split('|');(matrix[r]=matrix[r]||{})[k]=el.value;});
+  btn.disabled=true;try{const res=await demoRequest('/demo/access',{method:'PUT',body:JSON.stringify({matrix})});AKSES.matrix=res.matrix;toast('Hak akses tersimpan');}
+  catch(error){toast(error.message,'bad');}finally{btn.disabled=false;}}
 function setUmum(){const s=S.settings;return `<div class="grid lg:grid-cols-2 gap-4">${panel('Identitas perusahaan (kop dokumen)',`${fld('Nama perusahaan',inp('st-nama','value="'+esc(s.perusahaan)+'"'))}${fld('Alamat usaha',inp('st-alamat','value="'+esc(s.alamatUsaha)+'"'))}<div class="grid grid-cols-2 gap-3">${fld('Telepon / WA',inp('st-telp','value="'+esc(s.telpUsaha)+'"'))}${fld('Email',inp('st-email','value="'+esc(s.email)+'"'))}</div>${fld('Rekening pembayaran',inp('st-bank','value="'+esc(s.bank)+'"'))}${fld('NPWP perusahaan',inp('st-npwp','value="'+esc(s.npwp)+'"'))}<button data-act="set-umum" class="bg-navy text-white font-semibold py-2.5 px-4 rounded-lg text-sm">Simpan</button>`)}
   ${panel('Pajak & kebijakan approval',`${fld('Tarif PPN (%)',inp('st-ppn','type=number step=0.01 value="'+s.ppn+'"'))}<p class="text-xs text-slate -mt-2 mb-3">Harga katalog = sebelum PPN. Tarif berlaku untuk order/penawaran baru.</p><label class="flex items-center gap-2 text-sm mb-4"><input id="st-kwa" type="checkbox" ${s.kreditWajibApproval?'checked':''} class="w-4 h-4"> Semua order kredit wajib approval Owner (meski dalam limit)</label><button data-act="set-pajak" class="bg-navy text-white font-semibold py-2.5 px-4 rounded-lg text-sm">Simpan</button>`)}</div>`;}
 function setHarga(){const all=['owner','admin','sales'];return `<div class="grid lg:grid-cols-3 gap-4"><div class="lg:col-span-2">${panel('Grup harga — diskon standar dari pricelist (%)',`<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-xs text-slate border-b border-line"><th class="text-left py-2">Grup</th>${['Hisense','Philips','Siemens'].map(b=>`<th class="text-right py-2">${b}</th>`).join('')}</tr></thead><tbody>${S.settings.grup.map(g=>`<tr class="border-b border-line"><td class="py-2 font-medium">${esc(g.nama)}<div class="text-[11px] text-slate">${S.customers.filter(c=>c.grup===g.id).length} pelanggan</div></td>${['Hisense','Philips','Siemens'].map(b=>`<td class="py-2 text-right"><input data-gd="${g.id}|${b}" type="number" step="0.5" value="${g.disc[b]||0}" class="w-20 text-right rounded-lg border border-line bg-cream px-2 py-1 text-sm"></td>`).join('')}</tr>`).join('')}</tbody></table></div><button data-act="set-grup" class="mt-3 bg-navy text-white font-semibold py-2 px-4 rounded-lg text-sm">Simpan diskon</button><p class="text-xs text-slate mt-2">Harga jual otomatis = pricelist × (1 − diskon grup). Diskon di atas angka ini → wajib approval Owner.</p>`)}</div>
@@ -869,7 +897,7 @@ function paginateTables() {
 }
 
 
-function bindActions(){paginateTables();$$('[data-act]').forEach(b=>{if(b.type==='checkbox'){b.onchange=e=>{e.stopPropagation();handleAct(b.dataset.act);};}else{b.onclick=e=>{e.stopPropagation();handleAct(b.dataset.act);};}});$$('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;renderModule();});}
+function bindActions(){paginateTables();$$('[data-act]').forEach(b=>{const c=b.dataset.act.split(':')[0];if(!actAllowed(c)){if(b.tagName==='INPUT'||b.tagName==='SELECT')b.disabled=true;else if(b.tagName==='BUTTON')b.hidden=true;}if(b.type==='checkbox'){b.onchange=e=>{e.stopPropagation();handleAct(b.dataset.act);};}else{b.onclick=e=>{e.stopPropagation();handleAct(b.dataset.act);};}});$$('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;renderModule();});}
 const reR=(m,t='ok')=>{save();closeModal();if(m)toast(m,t);render();};
 function chipAdd(key,inputId,num){const raw=$('#'+inputId).value.trim();const v=num?+raw:raw;if((num&&v>0||!num&&v)&&!S.settings[key].includes(v)){S.settings[key].push(v);if(num)S.settings[key].sort((a,b)=>a-b);save();render();}}
 function chipDel(key,arg,num){const v=num?+decodeURIComponent(arg):decodeURIComponent(arg);S.settings[key]=S.settings[key].filter(x=>x!==v);save();render();}
@@ -895,11 +923,12 @@ function withRecords(needs,action){
   // Bila dialog ditutup sebelum data datang, aksinya dibatalkan.
   ensureRecords(needs).then(()=>{if(!box.isConnected)return;closeModal();action();},error=>{if(box.isConnected)showRetry(box,error,()=>{closeModal();withRecords(needs,action);});});}
 function handleAct(a){const i=a.indexOf(':');const cmd=i<0?a:a.slice(0,i),arg=i<0?'':a.slice(i+1);
+  if(!actAllowed(cmd)){toast('Akses Anda di halaman ini hanya lihat.','warn');return;}
   withRecords(actionNeeds(cmd,arg),()=>runAct(cmd,arg));}
 function runAct(cmd,arg){
   if(visitAct(cmd,arg))return;
   switch(cmd){
-    case 'go':route=arg;tab='';closeModal();render();return;
+    case 'go':if(!can(arg))return;route=arg;tab='';closeModal();render();return;
     case 'penjualan-new':return orderForm(null);
     case 'quote-new':return quoteForm(null);
     case 'cust-new':return custForm(null);

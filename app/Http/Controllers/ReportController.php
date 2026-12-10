@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Access;
 use App\Models\CrmCustomer;
 use App\Models\CrmInvoice;
 use App\Models\CrmOrder;
@@ -22,7 +23,8 @@ class ReportController extends Controller
     public function dashboard(Request $request)
     {
         $user = $request->user();
-        abort_unless($user?->crm_id && in_array($user->role, ['owner', 'admin', 'sales'], true), 403);
+        Access::authorize($user, 'dash');
+        abort_unless(in_array($user->role, ['owner', 'admin', 'sales'], true), 403);
         $mine = $user->role === 'sales' ? $user->crm_id : null;
         $today = CarbonImmutable::today();
         [$from, $until] = $this->monthRange($today);
@@ -60,7 +62,7 @@ class ReportController extends Controller
     public function finance(Request $request)
     {
         $user = $request->user();
-        abort_unless($user?->crm_id && in_array($user->role, ['owner', 'admin'], true), 403);
+        Access::authorize($user, 'keuangan');
 
         $today = CarbonImmutable::today();
         $months = collect(range(5, 0))->map(fn (int $back) => $today->startOfMonth()->subMonths($back)->format('Y-m'));

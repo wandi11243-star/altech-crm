@@ -7,12 +7,48 @@ use App\Models\CrmInvoice;
 use App\Models\CrmPayment;
 use App\Models\CrmOrder;
 use App\Models\CrmProduct;
+use App\Support\Access;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class CrmDemoController extends Controller
 {
+    /** Bagian dokumen data dan halaman yang boleh mengubahnya (level edit di salah satunya). */
+    private const KEY_PAGES = [
+        'settings' => ['pengaturan'],
+        'vehicles' => ['pengaturan', 'suratjalan', 'gudang', 'pengantaran'],
+        'targets' => ['target', 'pengaturan'],
+        'promos' => ['promo'],
+        'kats' => ['katalog'],
+        'brands' => ['katalog'],
+        'quotes' => ['penawaran', 'penjualan'],
+        'sjs' => ['suratjalan', 'gudang', 'pengantaran', 'penjualan'],
+        'units' => ['stok', 'gudang', 'pengantaran', 'garansi'],
+        'moves' => ['stok', 'katalog', 'gudang'],
+        'grns' => ['stok'],
+        'claims' => ['garansi'],
+        'visits' => ['kunjungan', 'penjualan'],
+        'plans' => ['kunjungan'],
+    ];
+
+    /** Bagian yang hanya dikirim ke peran yang boleh melihat halamannya. */
+    private const PRIVATE_KEYS = [
+        'claims' => ['garansi'],
+        'grns' => ['stok'],
+        'moves' => ['stok', 'katalog', 'gudang'],
+        'targets' => ['target', 'pengaturan'],
+    ];
+
+    /** Penomoran dan data yang diisi server sendiri; tidak perlu izin halaman. */
+    private const FREE_KEYS = ['seq', 'me', 'users'];
+
+    private const RECORD_PAGES = [
+        'orders' => ['penjualan', 'suratjalan', 'gudang', 'pengantaran', 'kunjungan', 'penawaran'],
+        'invoices' => ['pengantaran', 'piutang', 'kunjungan', 'verifikasi'],
+        'payments' => ['piutang', 'verifikasi', 'pengantaran', 'kunjungan'],
+    ];
+
     public function show()
     {
         return view('crm');
@@ -24,13 +60,18 @@ class CrmDemoController extends Controller
             return response()->json(['state' => null]);
         }
 
-        [$row, $state] = DB::transaction(function () {
+        [$row, $state] = DB::transaction(function () use ($request) {
             $row = DB::table('crm_demo_states')->sharedLock()->find(1);
             abort_unless($row, 503, 'Jalankan php artisan db:seed.');
             $state = json_decode($row->payload, true, flags: JSON_THROW_ON_ERROR);
             $state['products'] = CrmProduct::query()->orderBy('position')->get(CrmProduct::FIELDS)->toArray();
 
             $state['customers'] = CrmCustomer::snapshot();
+            foreach (self::PRIVATE_KEYS as $key => $pages) {
+                if (! Access::can($request->user(), $pages)) {
+                    $state[$key] = [];
+                }
+            }
             // Order, invoice, dan pembayaran tidak ikut di sini; diambil lewat /demo/records.
 
             return [$row, $state];
@@ -43,6 +84,7 @@ class CrmDemoController extends Controller
                 'id' => $request->user()->crm_id,
                 'nama' => $request->user()->name,
                 'role' => $request->user()->role,
+                'access' => Access::of($request->user()),
             ],
         ]);
     }
@@ -158,16 +200,24 @@ class CrmDemoController extends Controller
         $state['users'] = DB::table('users')->whereNotNull('crm_id')
             ->get(['crm_id as id', 'username as user', 'name as nama', 'role'])->all();
 
-        DB::transaction(function () use ($data, $state, $products, $customers, $changes) {
-            $updated = DB::table('crm_demo_states')
-                ->where('id', 1)
-                ->where('version', $data['version'])
-                ->update([
-                    'payload' => json_encode($state, JSON_THROW_ON_ERROR),
-                    'version' => $data['version'] + 1,
-                ]);
+        $user = $request->user();
+        DB::transaction(function () use ($data, $state, $products, $customers, $changes, $user) {
+            $row = DB::table('crm_demo_states')->lockForUpdate()->find(1);
+            abort_unless($row && (int) $row->version === (int) $data['version'], 409, 'Data demo sudah berubah. Muat ulang halaman.');
+            $stored = json_decode($row->payload, true, flags: JSON_THROW_ON_ERROR);
 
-            abort_unless($updated, 409, 'Data demo sudah berubah. Muat ulang halaman.');
+            // Data yang tidak dikirim ke peran ini tetap memakai isi yang tersimpan.
+            foreach (self::PRIVATE_KEYS as $key => $pages) {
+                if (! Access::can($user, $pages)) {
+                    $state[$key] = $stored[$key] ?? [];
+                }
+            }
+            $this->authorizeChanges($user, $stored, $state, $products, $customers, $changes);
+
+            DB::table('crm_demo_states')->where('id', 1)->update([
+                'payload' => json_encode($state, JSON_THROW_ON_ERROR),
+                'version' => $data['version'] + 1,
+            ]);
             if ($products !== null) {
                 CrmProduct::replaceCatalog($products);
             }
@@ -178,6 +228,39 @@ class CrmDemoController extends Controller
         });
 
         return response()->json(['version' => $data['version'] + 1]);
+    }
+
+    /** Tolak bila ada bagian yang berubah tanpa hak ubah di halaman pemiliknya. */
+    private function authorizeChanges($user, array $stored, array $state, ?array $products, ?array $customers, array $changes): void
+    {
+        $needed = [];
+        foreach (array_unique(array_merge(array_keys($stored), array_keys($state))) as $key) {
+            if (! in_array($key, self::FREE_KEYS, true) && ($stored[$key] ?? null) != ($state[$key] ?? null)) {
+                $needed[] = self::KEY_PAGES[$key] ?? ['pengaturan'];
+            }
+        }
+        if ($customers !== null) {
+            $needed[] = ['pelanggan', 'penjualan', 'kunjungan'];
+        }
+        foreach (self::RECORD_PAGES as $type => $pages) {
+            if (! empty($changes[$type]['put']) || ! empty($changes[$type]['remove'])) {
+                $needed[] = $pages;
+            }
+        }
+        if ($products !== null) {
+            $needed[] = ['katalog', 'stok', 'gudang'];
+            $prices = CrmProduct::query()->pluck('harga', 'id');
+            $repriced = count($products) < $prices->count() || collect($products)
+                ->contains(fn (array $product) => (int) $prices->get($product['id'], -1) !== (int) $product['harga']);
+            // Mengubah harga, menambah, atau menghapus SKU butuh hak ubah Katalog dan izin harga di Pengaturan.
+            if ($repriced) {
+                $needed[] = ['katalog'];
+                abort_unless(in_array($user->role, $stored['settings']['priceRoles'] ?? ['owner'], true), 403, 'Peran Anda tidak boleh mengubah harga.');
+            }
+        }
+
+        $denied = array_filter($needed, fn (array $pages) => ! Access::can($user, $pages, 'edit'));
+        abort_if($denied, 403, 'Anda tidak punya akses ubah untuk '.implode(', ', array_unique(array_map([Access::class, 'label'], $denied))).'.');
     }
 
     private function applyRecordChanges(array $changes): void

@@ -15,8 +15,8 @@ class CrmDemoTest extends TestCase
     public function test_target_and_analysis_reports_are_computed_per_role(): void
     {
         $this->seed();
-        $this->getJson('/demo/reports/sales-performance')->assertForbidden();
-        $this->getJson('/demo/reports/analysis?section=brand')->assertForbidden();
+        $this->getJson('/demo/reports/sales-performance')->assertUnauthorized();
+        $this->getJson('/demo/reports/analysis?section=brand')->assertUnauthorized();
 
         $this->postJson('/demo/login', ['username' => 'owner1', 'password' => 'AltechDemo123!'])->assertNoContent();
         $state = $this->demoState();
@@ -92,7 +92,7 @@ class CrmDemoTest extends TestCase
     {
         $this->seed();
 
-        $this->getJson('/demo/catalog')->assertForbidden();
+        $this->getJson('/demo/catalog')->assertUnauthorized();
         $this->postJson('/demo/login', ['username' => 'ricky', 'password' => 'AltechDemo123!'])->assertNoContent();
 
         $first = $this->getJson('/demo/catalog')->assertOk()->assertJsonCount(20, 'data');
@@ -109,7 +109,7 @@ class CrmDemoTest extends TestCase
     public function test_product_lookup_limits_suggestions_and_resolves_a_scanned_sku(): void
     {
         $this->seed();
-        $this->getJson('/demo/catalog/lookup?q=Hisense')->assertForbidden();
+        $this->getJson('/demo/catalog/lookup?q=Hisense')->assertUnauthorized();
         $this->postJson('/demo/login', ['username' => 'ricky', 'password' => 'AltechDemo123!'])->assertNoContent();
 
         $this->getJson('/demo/catalog/lookup?q=Hisense')->assertOk()->assertJsonCount(10, 'data')
@@ -124,7 +124,7 @@ class CrmDemoTest extends TestCase
     public function test_customer_page_is_scoped_to_sales_and_omits_customer_documents(): void
     {
         $this->seed();
-        $this->getJson('/demo/customers')->assertForbidden();
+        $this->getJson('/demo/customers')->assertUnauthorized();
         $this->postJson('/demo/login', ['username' => 'ricky', 'password' => 'AltechDemo123!'])->assertNoContent();
 
         $this->getJson('/demo/customers')->assertOk()
@@ -144,7 +144,7 @@ class CrmDemoTest extends TestCase
     public function test_order_page_is_scoped_filtered_and_paginated(): void
     {
         $this->seed();
-        $this->getJson('/demo/orders')->assertForbidden();
+        $this->getJson('/demo/orders')->assertUnauthorized();
         $this->postJson('/demo/login', ['username' => 'ricky', 'password' => 'AltechDemo123!'])->assertNoContent();
 
         $own = $this->getJson('/demo/orders')->assertOk()
@@ -171,7 +171,7 @@ class CrmDemoTest extends TestCase
     public function test_finance_pages_are_scoped_summarised_and_paginated(): void
     {
         $this->seed();
-        $this->getJson('/demo/invoices?section=open')->assertForbidden();
+        $this->getJson('/demo/invoices?section=open')->assertUnauthorized();
         $this->postJson('/demo/login', ['username' => 'ricky', 'password' => 'AltechDemo123!'])->assertNoContent();
 
         $open = $this->getJson('/demo/invoices?section=open')->assertOk()
@@ -203,8 +203,8 @@ class CrmDemoTest extends TestCase
     public function test_summary_reports_match_the_records_and_respect_roles(): void
     {
         $this->seed();
-        $this->getJson('/demo/dashboard')->assertForbidden();
-        $this->getJson('/demo/reports/finance')->assertForbidden();
+        $this->getJson('/demo/dashboard')->assertUnauthorized();
+        $this->getJson('/demo/reports/finance')->assertUnauthorized();
 
         $this->postJson('/demo/login', ['username' => 'owner1', 'password' => 'AltechDemo123!'])->assertNoContent();
         $state = $this->demoState();
@@ -277,7 +277,7 @@ class CrmDemoTest extends TestCase
     public function test_records_api_returns_what_a_screen_needs_with_complete_invoices(): void
     {
         $this->seed();
-        $this->getJson('/demo/records?active=1')->assertForbidden();
+        $this->getJson('/demo/records?active=1')->assertUnauthorized();
         $this->postJson('/demo/login', ['username' => 'owner1', 'password' => 'AltechDemo123!'])->assertNoContent();
         $all = $this->demoState();
         $ids = fn ($rows) => collect($rows)->pluck('id')->sort()->values()->all();
@@ -400,6 +400,54 @@ class CrmDemoTest extends TestCase
         $this->postJson('/demo/logout')->assertNoContent();
         $this->postJson('/demo/login', ['username' => 'owner2', 'password' => 'AltechDemo123!'])->assertNoContent();
         $this->getJson('/demo')->assertJsonPath('state.customers.0.nama', 'Pelanggan Demo Batam');
+    }
+
+    public function test_owner_manages_role_access_and_every_api_enforces_it(): void
+    {
+        $this->seed();
+        $this->getJson('/demo/access')->assertUnauthorized();
+        $this->postJson('/demo/login', ['username' => 'ricky', 'password' => 'AltechDemo123!'])->assertNoContent();
+        $this->getJson('/demo/access')->assertForbidden();
+        $this->getJson('/demo')->assertJsonPath('me.access.penjualan', 'edit')->assertJsonPath('me.access.pengaturan', 'none');
+        $this->postJson('/demo/logout')->assertNoContent();
+
+        $this->postJson('/demo/login', ['username' => 'owner1', 'password' => 'AltechDemo123!'])->assertNoContent();
+        $matrix = $this->getJson('/demo/access')->assertOk()->json('matrix');
+        $this->assertSame('edit', $matrix['owner']['pengaturan']);
+        unset($matrix['owner']);
+        $matrix['sales']['penjualan'] = 'view';
+        $matrix['sales']['pelanggan'] = 'none';
+        $matrix['sales']['kunjungan'] = 'view';
+        $matrix['sales']['penawaran'] = 'view';
+        $matrix['sales']['garansi'] = 'none';
+        $bad = $matrix;
+        $bad['sales']['penjualan'] = 'admin';
+        $this->putJson('/demo/access', ['matrix' => $bad])->assertUnprocessable();
+        $this->putJson('/demo/access', ['matrix' => $matrix])->assertOk()->assertJsonPath('matrix.sales.penjualan', 'view');
+        $this->postJson('/demo/logout')->assertNoContent();
+
+        $this->postJson('/demo/login', ['username' => 'ricky', 'password' => 'AltechDemo123!'])->assertNoContent();
+        $this->getJson('/demo/orders')->assertOk();
+        $this->getJson('/demo/customers')->assertForbidden();
+        $data = $this->getJson('/demo')->assertJsonPath('me.access.penjualan', 'view')->assertJsonPath('state.claims', [])->json();
+        $state = $data['state'];
+        unset($state['products'], $state['customers']);
+        $order = array_replace(CrmOrder::snapshot()[0], ['id' => 'o-view', 'no' => 'SO-VIEW', 'status' => 'baru']);
+        $order = json_decode(json_encode($order), true);
+
+        // Hanya-lihat tidak boleh menambah order atau mengubah pengaturan.
+        $this->putJson('/demo', ['version' => $data['version'], 'state' => $state, 'changes' => ['orders' => ['put' => [$order]]]])
+            ->assertForbidden();
+        $settings = $state;
+        $settings['settings']['ppn'] = 0;
+        $this->putJson('/demo', ['version' => $data['version'], 'state' => $settings])->assertForbidden();
+        $this->assertDatabaseMissing('crm_orders', ['id' => 'o-view']);
+
+        // Simpan tanpa perubahan tetap boleh, dan klaim yang tidak dikirim tidak ikut terhapus.
+        $this->putJson('/demo', ['version' => $data['version'], 'state' => $state])->assertOk();
+        $this->postJson('/demo/logout')->assertNoContent();
+        $this->postJson('/demo/login', ['username' => 'owner1', 'password' => 'AltechDemo123!'])->assertNoContent();
+        $this->assertNotEmpty($this->getJson('/demo')->json('state.claims'));
     }
 
     /** Data login ditambah order, invoice, dan pembayaran langsung dari database. */

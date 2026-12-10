@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Access;
 use App\Models\CrmProduct;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -10,7 +11,7 @@ class CatalogPageController extends Controller
 {
     public function __invoke(Request $request)
     {
-        $this->authorizeCatalog($request);
+        Access::authorize($request->user(), 'katalog');
 
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:150'],
@@ -39,7 +40,8 @@ class CatalogPageController extends Controller
 
     public function lookup(Request $request)
     {
-        $this->authorizeCatalog($request);
+        // Saran SKU dipakai form order, penawaran, barang masuk, dan kunjungan.
+        Access::authorize($request->user(), ['katalog', 'penjualan', 'penawaran', 'stok', 'kunjungan']);
 
         $filters = $request->validate([
             'sku' => ['required_without:q', 'prohibits:q', 'string', 'max:150'],
@@ -57,11 +59,6 @@ class CatalogPageController extends Controller
         $this->filterTerm($query, $filters['q']);
 
         return response()->json(['data' => $query->orderBy('position')->limit(10)->get()]);
-    }
-
-    private function authorizeCatalog(Request $request): void
-    {
-        abort_unless(in_array($request->user()?->role, ['owner', 'sales', 'admin', 'gudang'], true), 403);
     }
 
     private function filterTerm(Builder $query, string $input): void

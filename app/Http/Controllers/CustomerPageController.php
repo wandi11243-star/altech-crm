@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Access;
 use App\Models\CrmCustomer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -11,7 +12,7 @@ class CustomerPageController extends Controller
     public function __invoke(Request $request)
     {
         $user = $request->user();
-        abort_unless($user?->crm_id && in_array($user->role, ['owner', 'admin', 'sales'], true), 403);
+        Access::authorize($user, 'pelanggan');
 
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:150'],
