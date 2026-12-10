@@ -43,6 +43,21 @@ class CrmDemoTest extends TestCase
         $this->getJson('/demo/catalog?page=0')->assertUnprocessable();
     }
 
+    public function test_product_lookup_limits_suggestions_and_resolves_a_scanned_sku(): void
+    {
+        $this->seed();
+        $this->getJson('/demo/catalog/lookup?q=Hisense')->assertForbidden();
+        $this->postJson('/demo/login', ['username' => 'ricky', 'password' => 'AltechDemo123!'])->assertNoContent();
+
+        $this->getJson('/demo/catalog/lookup?q=Hisense')->assertOk()->assertJsonCount(10, 'data')
+            ->assertJsonMissingPath('total');
+        $this->getJson('/demo/catalog/lookup?sku=his-sw-std-050')->assertOk()
+            ->assertJsonPath('data.sku', 'HIS-SW-STD-050')
+            ->assertJsonPath('data.harga', 2650000);
+        $this->getJson('/demo/catalog/lookup?sku=UNKNOWN-SKU')->assertExactJson(['data' => null]);
+        $this->getJson('/demo/catalog/lookup?q=H')->assertUnprocessable();
+    }
+
     public function test_demo_changes_persist_across_roles_and_reject_stale_writes(): void
     {
         $this->seed();

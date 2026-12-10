@@ -698,28 +698,101 @@ const waNum=h=>{let d=String(h||'').replace(/\D/g,'');if(d.startsWith('0'))d='62
 
 /* ---- Editor item (dipakai SO & penawaran) ---- */
 let ED={items:[],cust:null,mode:'order',quote:null};
-function prodOptions(selv){const by={};S.products.forEach(p=>{const k=p.brand+' · '+p.kat;(by[k]=by[k]||[]).push(p);});return `<option value="">— pilih barang / SKU —</option>`+Object.entries(by).map(([k,ps])=>`<optgroup label="${esc(k)}">${ps.map(p=>`<option value="${p.id}" ${p.id===selv?'selected':''}>${esc(p.sku)} — ${esc(p.nama)}</option>`).join('')}</optgroup>`).join('');}
 const allowDisc=it=>{let d=ED.cust?stdDisc(ED.cust,it.brand):0;if(ED.quote){const q=quoteById(ED.quote);if(q.hargaOk!==false){const qi=(q.items||[]).find(x=>x.pid===it.pid);if(qi)d=Math.max(d,qi.d);}}return d;};
 function edRender(){const box=$('#itemBox');if(!box)return;const lockH=!canPrice();
   box.innerHTML=ED.items.map((it,i)=>{const p=prod(it.pid);const av=it.pid?avail(it.pid):0;const over=it.pid&&it.d>allowDisc(it)+0.001;const shortS=ED.mode==='order'&&it.pid&&it.q>av;
-    return `<div class="border border-line rounded-lg p-2.5 mb-2 bg-paper"><div class="grid grid-cols-12 gap-2 items-end"><select aria-label="Barang atau SKU" onchange="edPick(${i},this.value)" class="col-span-12 sm:col-span-6 rounded-lg border border-line bg-cream px-2 py-1.5 text-sm">${prodOptions(it.pid)}</select>
+    return `<div class="border border-line rounded-lg p-2.5 mb-2 bg-paper"><div class="grid grid-cols-12 gap-2 items-end"><input data-row-sku="${i}" aria-label="Barang atau SKU" list="skuList" value="${esc(it.sku || '')}" placeholder="Ketik nama atau SKU" class="col-span-12 sm:col-span-6 min-w-0 rounded-lg border border-line bg-cream px-2 py-1.5 text-sm">
       <label class="col-span-4 sm:col-span-2 text-xs text-slate">Jumlah<input type="number" min="0" value="${it.q}" oninput="edSet(${i},'q',this.value)" class="w-full rounded-lg border border-line bg-cream px-2 py-1.5 text-sm"></label>
       <label class="col-span-3 sm:col-span-1 text-xs text-slate">Diskon (%)<input type="number" step="0.5" value="${+(+it.d).toFixed(2)}" oninput="edSet(${i},'d',this.value)" class="w-full rounded-lg border ${over?'border-warn bg-warn/10':'border-line bg-cream'} px-2 py-1.5 text-sm"></label>
       <label class="col-span-4 sm:col-span-2 text-xs text-slate">Harga net<input type="number" value="${it.h}" ${lockH?'readonly':''} onchange="edSet(${i},'h',this.value)" class="w-full rounded-lg border ${lockH?'border-line bg-line/40 text-slate':'border-blue bg-cream'} px-2 py-1.5 text-sm"></label>
       <button type="button" aria-label="Hapus baris barang" onclick="ED.items.splice(${i},1);edRender()" class="col-span-1 text-bad text-lg min-h-8">✕</button></div>
       ${it.pid?`<div class="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] mt-1.5 text-slate"><span>${bchip(p.brand)}</span><span>Pricelist ${rp(it.list)}/${p.satuan}</span><span>Std grup ${allowDisc(it)}%</span>${ED.mode==='order'?`<span class="${shortS?'text-bad font-semibold':'text-ok'}">Stok tersedia ${av}</span>`:''}<span class="ml-auto font-semibold text-ink">Subtotal ${rp(it.q*it.h)}</span></div>${over?'<div class="text-[11px] text-warn mt-0.5">⚠ Diskon di atas standar → butuh approval Owner</div>':''}${shortS?'<div class="text-[11px] text-bad mt-0.5">⚠ Stok kurang — order tetap bisa masuk (inden), SJ menunggu barang datang</div>':''}`:''}</div>`;}).join('')||'<div class="text-sm text-slate p-3 border border-dashed border-line rounded-lg mb-2">Belum ada barang. Ketik SKU di atas atau klik "+ Tambah baris".</div>';
+  box.querySelectorAll('[data-row-sku]').forEach(input=>bindSkuInput(input,p=>edPick(Number(input.dataset.rowSku),p)));
   edTot();}
-function edPick(i,pid){const p=prod(pid);const it=ED.items[i];if(!p.id){Object.assign(it,{pid:"",sku:"",n:"",brand:"",kat:"",list:0,d:0,h:0});edRender();return;}it.pid=pid;it.sku=p.sku;it.n=p.nama;it.brand=p.brand;it.kat=p.kat;it.list=p.harga;it.d=ED.cust?stdDisc(ED.cust,p.brand):0;it.h=Math.round(p.harga*(1-it.d/100));edRender();}
+function edPick(i,p){const it=ED.items[i];it.pid=p.id;it.sku=p.sku;it.n=p.nama;it.brand=p.brand;it.kat=p.kat;it.list=p.harga;it.d=ED.cust?stdDisc(ED.cust,p.brand):0;it.h=Math.round(p.harga*(1-it.d/100));edRender();}
 function edSet(i,k,v){const it=ED.items[i];v=+v||0;if(k==='q')it.q=v;if(k==='d'){it.d=v;it.h=Math.round(it.list*(1-v/100));}if(k==='h'){it.h=v;it.d=it.list?+((1-v/it.list)*100).toFixed(2):0;}
   if(k==='q'){edTot();const r=$('#itemBox').children[i];if(r){const s=r.querySelector('.ml-auto');if(s)s.textContent='Subtotal '+rp(it.q*it.h);}return;}
   if(k==='d'){const r=$('#itemBox').children[i];if(r){r.querySelectorAll('input')[2].value=it.h;const s=r.querySelector('.ml-auto');if(s)s.textContent='Subtotal '+rp(it.q*it.h);}edTot();return;}edRender();}
-function edAddSku(v){const p=S.products.find(x=>x.sku.toLowerCase()===v.trim().toLowerCase());if(!p){toast('SKU tidak ditemukan','warn');return;}const ex=ED.items.find(x=>x.pid===p.id);if(ex){ex.q+=1;}else{ED.items=ED.items.filter(x=>x.pid);ED.items.push({pid:'',q:1,d:0,h:0,list:0});edPick(ED.items.length-1,p.id);}edRender();$('#ed-sku').value='';$('#ed-sku').focus();}
+function edAddSku(p){const existing=ED.items.find(item=>item.pid===p.id);if(existing){existing.q+=1;edRender();}else{ED.items=ED.items.filter(item=>item.pid);ED.items.push({pid:'',q:1,d:0,h:0,list:0});edPick(ED.items.length-1,p);}$('#ed-sku').value='';$('#ed-sku').focus();}
 function edCust(cid){ED.cust=cid;ED.items.forEach(it=>{if(it.pid){it.d=stdDisc(cid,it.brand);it.h=Math.round(it.list*(1-it.d/100));}});edRender();}
 function edTot(){const items=ED.items.filter(i=>i.pid);const sub=items.reduce((s,i)=>s+(i.q||0)*(i.h||0),0);const ppnOn=$('#ed-ppn')?$('#ed-ppn').checked:true;const ppn=ppnOn?Math.round(sub*S.settings.ppn/100):0;
   const e=$('#ed-tot');if(e)e.innerHTML=`<div class="flex justify-between text-sm"><span class="text-slate">Subtotal (DPP)</span><span class="tabular">${rp(sub)}</span></div><div class="flex justify-between text-sm"><span class="text-slate">PPN ${ppnOn?S.settings.ppn+'%':'(tidak dikenakan)'}</span><span class="tabular">${rp(ppn)}</span></div><div class="flex justify-between font-display font-extrabold text-lg mt-1"><span>Total</span><span class="tabular">${rp(sub+ppn)}</span></div>`;
   const pr=matchPromo(items,sub);const pe=$('#ed-promo');if(pe)pe.innerHTML=pr?`<div class="bg-red/5 border border-red/20 rounded-lg p-2 text-sm text-reddim mb-2">🎁 ${esc(pr.nama)}: ${esc(pr.text)}</div>`:'';}
-function edBlock(){return `<div class="flex items-center justify-between mb-1 gap-2 flex-wrap"><div class="text-xs font-semibold text-slate">Barang</div><div class="flex gap-2 items-center"><input id="ed-sku" aria-label="Cari atau pindai SKU" list="skuList" placeholder="Scan / ketik SKU + Enter" class="w-60 max-w-full rounded-lg border border-line bg-cream px-2.5 py-1.5 text-xs font-mono"><datalist id="skuList">${S.products.map(p=>`<option value="${esc(p.sku)}">${esc(p.nama)}</option>`).join('')}</datalist></div></div><div id="itemBox" class="mb-2 "></div><button type="button" onclick="ED.items.push({pid:'',q:1,d:0,h:0,list:0});edRender()" class="text-xs font-semibold text-blue mb-3">+ Tambah baris</button>`;}
-function edBind(){const s=$('#ed-sku');if(s)s.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();edAddSku(s.value);}};if(s)s.onchange=()=>{if(S.products.some(p=>p.sku===s.value))edAddSku(s.value);};const pp=$('#ed-ppn');if(pp)pp.onchange=edTot;edRender();}
+function edBlock(){return `<div class="flex items-center justify-between mb-1 gap-2 flex-wrap"><div class="text-xs font-semibold text-slate">Barang</div><div class="flex gap-2 items-center"><input id="ed-sku" aria-label="Cari atau pindai SKU" list="skuList" placeholder="Scan / ketik SKU + Enter" class="w-60 max-w-full rounded-lg border border-line bg-cream px-2.5 py-1.5 text-xs font-mono"><datalist id="skuList"></datalist></div></div><p id="ed-sku-status" role="status" class="mb-1 text-xs text-slate"></p><div id="itemBox" class="mb-2"></div><button type="button" onclick="ED.items.push({pid:'',q:1,d:0,h:0,list:0});edRender()" class="text-xs font-semibold text-blue mb-3">+ Tambah baris</button>`;}
+function bindSkuInput(input, onPick) {
+    let timer;
+    let suggestions;
+    let sequence = 0;
+    let picking = false;
+    const list = $('#skuList');
+    const status = $('#ed-sku-status');
+
+    input.onfocus = () => { list.replaceChildren(); };
+    input.oninput = () => {
+        const term = input.value.trim();
+        const request = ++sequence;
+        clearTimeout(timer);
+        suggestions?.abort();
+        list.replaceChildren();
+        status.textContent = '';
+        if (term.length < 2) return;
+
+        timer = setTimeout(async () => {
+            if (!input.isConnected || document.activeElement !== input) return;
+            suggestions = new AbortController();
+            status.textContent = 'Mencari barang?';
+            try {
+                const result = await demoRequest('/demo/catalog/lookup?' + new URLSearchParams({q: term}), {signal: suggestions.signal});
+                if (!input.isConnected || request !== sequence || document.activeElement !== input) return;
+                list.innerHTML = result.data.map(p => `<option value="${esc(p.sku)}">${esc(p.nama)}</option>`).join('');
+                status.textContent = result.data.length ? '' : 'Barang tidak ditemukan.';
+            } catch (error) {
+                if (input.isConnected && request === sequence && error.name !== 'AbortError') status.textContent = error.message;
+            }
+        }, 250);
+    };
+
+    const pick = async () => {
+        const sku = input.value.trim();
+        if (!sku || picking) return;
+        picking = true;
+        clearTimeout(timer);
+        suggestions?.abort();
+        const request = ++sequence;
+        status.textContent = 'Memeriksa SKU?';
+        try {
+            await saves;
+            const result = await demoRequest('/demo/catalog/lookup?' + new URLSearchParams({sku}));
+            if (!input.isConnected || request !== sequence) return;
+            if (!result.data) {
+                status.textContent = 'SKU tidak ditemukan.';
+                return;
+            }
+            if (!prod(result.data.id).id) {
+                status.textContent = 'SKU baru tersedia. Muat ulang CRM untuk memperbarui data.';
+                return;
+            }
+            status.textContent = '';
+            list.replaceChildren();
+            onPick(result.data);
+        } catch (error) {
+            if (input.isConnected && request === sequence) status.textContent = error.message;
+        } finally {
+            picking = false;
+        }
+    };
+    input.onkeydown = event => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            pick();
+        }
+    };
+    input.onchange = () => {
+        if (Array.from(list.options).some(option => option.value === input.value)) pick();
+    };
+}
+
+function edBind(){bindSkuInput($('#ed-sku'),edAddSku);const pp=$('#ed-ppn');if(pp)pp.onchange=edTot;edRender();}
 function matchPromo(items,total){for(const p of S.promos.filter(x=>x.aktif)){const inScope=i=>p.scope==='Semua'||i.brand===p.scope||i.kat===p.scope;const base=items.filter(inScope).reduce((s,i)=>s+i.q*i.h,0);if(base>0&&base>=p.min){if(p.tipe==='cashback')return{nama:p.nama,text:'Cashback '+rp(base*p.nilai/100),val:base*p.nilai/100,tipe:p.tipe};if(p.tipe==='diskon')return{nama:p.nama,text:'Diskon '+rp(base*p.nilai/100)+' (dipotong di invoice)',val:base*p.nilai/100,tipe:p.tipe};return{nama:p.nama,text:p.ket||'Hadiah',val:0,tipe:p.tipe};}}return null;}
 
 /* ---- Sales Order ---- */
