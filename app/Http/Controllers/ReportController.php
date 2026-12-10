@@ -156,19 +156,14 @@ class ReportController extends Controller
         $orders = $query->with('items')->orderByDesc('tgl')->orderBy('position')->limit(8)->get();
         $names = CrmCustomer::query()->whereIn('id', $orders->pluck('cust'))->pluck('nama', 'id');
 
-        return $orders->map(function (CrmOrder $order) use ($names) {
-            $subtotal = (int) $order->items->sum(fn ($item) => $item->q * $item->h);
-            $tax = $order->ppn ? (int) round($subtotal * ($order->ppnRate ?: 11) / 100) : 0;
-
-            return [
-                'id' => $order->id,
-                'no' => $order->no,
-                'cust_nama' => $names->get($order->cust),
-                'sales' => $order->sales,
-                'proyek' => $order->proyek,
-                'status' => $order->status,
-                'total' => $subtotal + $tax,
-            ];
-        });
+        return $orders->map(fn (CrmOrder $order) => [
+            'id' => $order->id,
+            'no' => $order->no,
+            'cust_nama' => $names->get($order->cust),
+            'sales' => $order->sales,
+            'proyek' => $order->proyek,
+            'status' => $order->status,
+            'total' => $order->total(),
+        ]);
     }
 }

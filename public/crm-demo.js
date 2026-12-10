@@ -99,11 +99,36 @@ let route='dash',tab='';
 const LOGOIMG=c=>`<div class="bg-white rounded-lg ${c} w-fit"><img src="${LOGO}" alt="Altech" class="h-full w-auto"></div>`;
 
 /* ===== SHELL ===== */
-function navBadge(k){const r=S.me.role;let n=0;
-  if(k==='penjualan'&&r==='owner')n=S.orders.filter(o=>o.status==='baru').length;
-  if(k==='penjualan'&&r==='admin')n=S.orders.filter(o=>o.status==='disetujui').length;
+let ALERTS = null;
+let alertsError = '';
+let alertsRequest = 0;
+
+/* Bahan badge menu & reminder dari server. Diambil saat login, pindah menu, dan setelah simpan. */
+async function refreshAlerts() {
+    const request = ++alertsRequest;
+    try {
+        await saves;
+        const data = await demoRequest('/demo/alerts');
+        if (request !== alertsRequest) return;
+        ALERTS = data;
+        alertsError = '';
+    } catch (error) {
+        if (request !== alertsRequest) return;
+        alertsError = error.message;
+    }
+    $$('[data-badge]').forEach(slot => { slot.innerHTML = navBadge(slot.dataset.badge); });
+    const box = $('#dashReminders');
+    if (box) {
+        box.innerHTML = remindersCard(S.me.role);
+        bindActions();
+    }
+}
+
+function navBadge(k){const r=S.me.role,c=ALERTS?.counts||{};let n=0;
+  if(k==='penjualan'&&r==='owner')n=c.orders_baru;
+  if(k==='penjualan'&&r==='admin')n=c.orders_disetujui;
   if(k==='pelanggan'&&r==='owner')n=S.customers.filter(c=>c.status==='prospek').length;
-  if(k==='verifikasi')n=S.payments.filter(p=>p.status==='pending').length;
+  if(k==='verifikasi')n=c.payments_pending;
   if(k==='stok'&&['checker','gudang'].includes(r))n=S.grns.filter(g=>g.status==='menunggu_cek').length;
   if(k==='gudang'&&r==='gudang')n=S.sjs.filter(s=>s.status==='perlu_assign').length;
   if(k==='gudang'&&r==='checker')n=S.sjs.filter(s=>s.status==='siap_muat'&&s.checker===S.me.id&&!s.cek).length;
@@ -112,7 +137,7 @@ function navBadge(k){const r=S.me.role;let n=0;
   if(k==='garansi'&&r==='admin')n=S.claims.filter(c=>c.status==='diajukan').length;
   return n?`<span class="ml-auto text-[10px] font-bold bg-red text-white rounded-full px-1.5 min-w-[18px] text-center">${n}</span>`:'';}
 function navHTML(items,mobile){let last=null;return items.map(n=>{const head=n.g&&n.g!==last?`<div class="px-5 pt-4 pb-1 u-label text-[10px] text-sky/60">${n.g}</div>`:'';last=n.g;
-  return head+`<button data-nav="${n.k}" class="w-full flex items-center gap-3 px-5 ${mobile?'py-3':'py-2'} text-[13.5px] transition ${route===n.k?'bg-white/10 text-white border-l-2 border-red':'text-white/70 hover:bg-white/5 hover:text-white border-l-2 border-transparent'}">${ico(n.k)}<span>${n.t}</span>${navBadge(n.k)}</button>`;}).join('');}
+  return head+`<button data-nav="${n.k}" class="w-full flex items-center gap-3 px-5 ${mobile?'py-3':'py-2'} text-[13.5px] transition ${route===n.k?'bg-white/10 text-white border-l-2 border-red':'text-white/70 hover:bg-white/5 hover:text-white border-l-2 border-transparent'}">${ico(n.k)}<span>${n.t}</span><span data-badge="${n.k}" class="ml-auto">${navBadge(n.k)}</span></button>`;}).join('');}
 let navigationRequest = 0;
 
 function navigateTo(button) {
@@ -130,6 +155,7 @@ function navigateTo(button) {
         try {
             render();
             window.scrollTo(0, 0);
+            refreshAlerts();
         } catch (error) {
             const target = $('#main');
             target.removeAttribute('aria-busy');
@@ -227,14 +253,20 @@ function mDash(role){
   else if(role==='gudang')cards=[stat('SJ perlu assign',S.sjs.filter(s=>s.status==='perlu_assign').length,'','warn'),stat('Siap dimuat',S.sjs.filter(s=>s.status==='siap_muat').length,'','blue'),stat('Barang masuk menunggu cek',S.grns.filter(g=>g.status==='menunggu_cek').length,'','warn'),stat('SKU di bawah minimum',lowStock().length,'perlu PO ke principal','bad')].join('');
   else if(role==='checker')cards=[stat('Cek muatan',S.sjs.filter(s=>s.status==='siap_muat'&&s.checker===S.me.id&&!s.cek).length,'menunggu Anda','warn'),stat('Cek barang masuk',S.grns.filter(g=>g.status==='menunggu_cek').length,'dari principal','warn'),stat('Muatan dicek (total)',S.sjs.filter(s=>s.cek&&s.checker===S.me.id).length,'','ok'),stat('Unit ber-SN di gudang',S.units.filter(u=>u.status==='gudang').length,'AC & MCCB','ink')].join('');
   else if(role==='supir')cards=[stat('Pengantaran aktif',S.sjs.filter(s=>s.supir===S.me.id&&['siap_muat','dikirim'].includes(s.status)).length,''),stat('Selesai (total)',S.sjs.filter(s=>s.supir===S.me.id&&s.status==='selesai').length,'','ok')].join('');
-  const rem=reminders(role);
   const quick=office?`<div class="flex flex-wrap gap-2 mb-5">${btn('+ Sales Order','penjualan-new',BP)}${btn('+ Penawaran Proyek','quote-new','bg-navy text-white hover:bg-navy2')}${btn('+ Pelanggan','cust-new',BO)}${role==='sales'?btn('📍 Check-in Kunjungan','visit-new',BO):''}</div>`:role==='gudang'?`<div class="flex flex-wrap gap-2 mb-5">${btn('+ Barang Masuk (GRN)','grn-new',BP)}${btn('🚚 Buat Trip','trip-new','bg-navy text-white')}</div>`:'';
   const brandMix=['owner','admin'].includes(role)?`<div id="dashBrand" class="mt-4"></div>`:'';
   const left=['supir','checker'].includes(role)?deliveryQuick(role):role==='gudang'?gudangQuick():`<div id="dashOrders">${orderSummaryTable(null)}</div>`;
   if(office)window.__after=()=>loadDashboard(role);
   return `${quick}<div id="dashCards" class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">${cards}</div>
     <div class="grid lg:grid-cols-3 gap-4"><div class="lg:col-span-2 min-w-0">${sTitle('Siklus operasional')}${cycleStrip()}${left}${brandMix}</div>
-    <div>${sTitle('Reminder & tindakan')}${card(rem.length?rem.map(r=>`<div class="flex gap-3 p-3 border-b border-line last:border-0"><div class="w-2 h-2 rounded-full mt-1.5 shrink-0 bg-${r.tone}"></div><div class="text-sm min-w-0"><div class="text-ink font-medium">${esc(r.t)}</div><div class="text-xs text-slate">${esc(r.s)}</div>${r.act?`<button data-act="${r.act}" class="text-xs text-blue font-semibold mt-1">${r.actTxt} →</button>`:''}</div></div>`).join(''):'<div class="p-5 text-sm text-slate text-center">Tidak ada reminder. 👍</div>','overflow-hidden')}</div></div>`;
+    <div>${sTitle('Reminder & tindakan')}<div id="dashReminders">${remindersCard(role)}</div></div></div>`;
+}
+function remindersCard(role){
+  const note=t=>card(`<div class="p-5 text-sm text-slate text-center">${t}</div>`);
+  if(!ALERTS)return note(alertsError?`${esc(alertsError)} <button type="button" onclick="refreshAlerts()" class="font-semibold text-blue">Coba lagi</button>`:'Memuat reminder...');
+  const rem=reminders(role);
+  if(!rem.length)return note('Tidak ada reminder. 👍');
+  return card(rem.map(r=>`<div class="flex gap-3 p-3 border-b border-line last:border-0"><div class="w-2 h-2 rounded-full mt-1.5 shrink-0 bg-${r.tone}"></div><div class="text-sm min-w-0"><div class="text-ink font-medium">${esc(r.t)}</div><div class="text-xs text-slate">${esc(r.s)}</div>${r.act?`<button data-act="${r.act}" class="text-xs text-blue font-semibold mt-1">${r.actTxt} →</button>`:''}</div></div>`).join(''),'overflow-hidden');
 }
 /* Angka order, invoice, dan pembayaran datang dari server; penawaran, target, dan klaim masih dari data modul. */
 function dashboardCards(role,d){
@@ -277,16 +309,16 @@ function loadDashboard(role) {
         if (brand) brand.innerHTML = panel('Komposisi omzet per brand · ' + mthID(), donut(data.brands.map(b => ({l: b.brand, c: bcol(b.brand), v: b.total}))));
     });
 }
-function reminders(role){const out=[];
-  if(['owner','admin','sales'].includes(role))S.invoices.filter(i=>i.sisa>0).forEach(i=>{const d=daysTo(i.jto),c=cust(i.cust);if(role==='sales'&&c.pic!==S.me.id)return;if(d<0)out.push({t:`Lewat JTO: ${c.nama}`,s:`${rp(i.sisa)} · telat ${-d} hari`+(i.giro?` · giro cair ${dShort(i.giro)}`:''),tone:'bad',act:'go:piutang',actTxt:'Tagih'});else if(d<=3)out.push({t:`JTO mendekat: ${c.nama}`,s:`${rp(i.sisa)} · ${d} hari lagi`,tone:'warn',act:'go:piutang',actTxt:'Ingatkan'});});
-  if(role==='owner'){S.orders.filter(o=>o.status==='baru').forEach(o=>out.unshift({t:`Approval order: ${cust(o.cust).nama}`,s:`${o.no} · ${rp(oTotal(o))} · ${(o.approval||[]).join('; ')}`,tone:'warn',act:'order-view:'+o.id,actTxt:'Review'}));S.quotes.filter(q=>q.hargaOk===false).forEach(q=>out.unshift({t:`Approval harga penawaran ${q.no}`,s:`${cust(q.cust).nama} · ${q.proyek||''}`,tone:'warn',act:'quote-view:'+q.id,actTxt:'Review'}));S.customers.filter(c=>c.status==='prospek').forEach(c=>out.push({t:`Pelanggan baru menunggu: ${c.nama}`,s:`${c.tipe} · PIC ${uName(c.pic)}`,tone:'info',act:'cust-view:'+c.id,actTxt:'Lihat'}));}
-  if(role==='admin')S.orders.filter(o=>o.status==='disetujui').forEach(o=>out.unshift({t:`Buat surat jalan: ${o.no}`,s:cust(o.cust).nama,tone:'info',act:'order-view:'+o.id,actTxt:'Proses'}));
+function reminders(role){const out=[],A=ALERTS||{invoices:[],orders:[],payments:[]};
+  A.invoices.forEach(i=>{const d=daysTo(i.jto);if(d<0)out.push({t:`Lewat JTO: ${i.cust_nama}`,s:`${rp(i.sisa)} · telat ${-d} hari`+(i.giro?` · giro cair ${dShort(i.giro)}`:''),tone:'bad',act:'go:piutang',actTxt:'Tagih'});else if(d<=3)out.push({t:`JTO mendekat: ${i.cust_nama}`,s:`${rp(i.sisa)} · ${d} hari lagi`,tone:'warn',act:'go:piutang',actTxt:'Ingatkan'});});
+  if(role==='owner'){A.orders.forEach(o=>out.unshift({t:`Approval order: ${o.cust_nama}`,s:`${o.no} · ${rp(o.total)} · ${(o.approval||[]).join('; ')}`,tone:'warn',act:'order-view:'+o.id,actTxt:'Review'}));S.quotes.filter(q=>q.hargaOk===false).forEach(q=>out.unshift({t:`Approval harga penawaran ${q.no}`,s:`${cust(q.cust).nama} · ${q.proyek||''}`,tone:'warn',act:'quote-view:'+q.id,actTxt:'Review'}));S.customers.filter(c=>c.status==='prospek').forEach(c=>out.push({t:`Pelanggan baru menunggu: ${c.nama}`,s:`${c.tipe} · PIC ${uName(c.pic)}`,tone:'info',act:'cust-view:'+c.id,actTxt:'Lihat'}));}
+  if(role==='admin')A.orders.forEach(o=>out.unshift({t:`Buat surat jalan: ${o.no}`,s:o.cust_nama,tone:'info',act:'order-view:'+o.id,actTxt:'Proses'}));
   if(role==='sales'){S.quotes.filter(q=>q.sales===S.me.id&&['terkirim','nego'].includes(q.status)&&daysTo(q.berlaku)<=5).forEach(q=>out.unshift({t:`Follow up ${q.no} — berlaku ${daysTo(q.berlaku)} hari lagi`,s:`${cust(q.cust).nama} · ${rpk(oSub(q))}`,tone:'warn',act:'quote-view:'+q.id,actTxt:'Buka'}));S.customers.filter(c=>c.pic===S.me.id&&c.last&&daysTo(c.last)<-30&&c.status==='aktif').forEach(c=>out.push({t:`Follow up repeat: ${c.nama}`,s:`Order terakhir ${dID(c.last)}`,tone:'info',act:'cust-view:'+c.id,actTxt:'Hubungi'}));}
   if(['gudang','owner','admin'].includes(role)){const ls=lowStock();if(ls.length)out.push({t:`${ls.length} SKU di bawah stok minimum`,s:ls.slice(0,3).map(p=>p.sku).join(', ')+(ls.length>3?'…':''),tone:'bad',act:'go:stok',actTxt:'Cek stok'});}
   if(role==='gudang')S.sjs.filter(s=>s.status==='perlu_assign').forEach(s=>out.unshift({t:`Assign trip: ${s.no}`,s:cust(ordById(s.order).cust).nama+' · '+s.rute,tone:'warn',act:'go:gudang',actTxt:'Atur'}));
   if(['checker','gudang'].includes(role))S.grns.filter(g=>g.status==='menunggu_cek').forEach(g=>out.unshift({t:`Cek barang masuk ${g.no} (${g.brand})`,s:`${g.items.reduce((s,i)=>s+i.q,0)} item · ${g.ref}`,tone:'warn',act:'grn-check:'+g.id,actTxt:'Cek'}));
   if(role==='checker')S.sjs.filter(s=>s.status==='siap_muat'&&s.checker===S.me.id&&!s.cek).forEach(s=>out.unshift({t:`Cek muatan ${s.trip||s.no}`,s:cust(ordById(s.order).cust).nama,tone:'warn',act:'go:gudang',actTxt:'Cek'}));
-  if(['owner','admin'].includes(role))S.payments.filter(p=>p.status==='pending').forEach(p=>out.push({t:`Verifikasi pembayaran: ${cust(p.cust).nama}`,s:`${rp(p.jumlah)} · ${p.metode}`,tone:'warn',act:'go:verifikasi',actTxt:'Verifikasi'}));
+  if(['owner','admin'].includes(role))A.payments.forEach(p=>out.push({t:`Verifikasi pembayaran: ${p.cust_nama}`,s:`${rp(p.jumlah)} · ${p.metode}`,tone:'warn',act:'go:verifikasi',actTxt:'Verifikasi'}));
   if(role==='admin')S.claims.filter(c=>c.status==='diajukan').forEach(c=>out.push({t:`Klaim garansi baru ${c.no}`,s:cust(c.cust).nama+' · '+prod(c.pid).nama,tone:'info',act:'go:garansi',actTxt:'Proses'}));
   if(role==='supir')S.sjs.filter(s=>s.supir===S.me.id&&s.status==='dikirim').forEach(s=>out.push({t:`Antar ke ${cust(ordById(s.order).cust).nama}`,s:ordById(s.order).alamat||'',tone:'info',act:'go:pengantaran',actTxt:'Buka'}));
   return out.slice(0,9);}
@@ -1354,7 +1386,7 @@ const _reminders=reminders;
 reminders=function(role){const out=_reminders(role);const T=today();
   if(role==='sales'){const av=activeVisit(S.me.id);if(av)out.unshift({t:`Belum check-out: ${vName(av)}`,s:`Check-in ${fmtT(av.cin.ms)} — isi laporan kunjungan`,tone:'bad',act:'visit-end:'+av.id,actTxt:'Check-out'});
     const pend=S.plans.filter(p=>p.sales===S.me.id&&p.tgl===T&&!p.visit&&p.status!=='batal').sort((a,b)=>a.urut-b.urut);if(pend.length)out.unshift({t:`${pend.length} toko belum dikunjungi hari ini`,s:'Berikutnya: '+pend[0].urut+'. '+pName(pend[0])+' — '+pend[0].agenda.join(', '),tone:'warn',act:'go:kunjungan',actTxt:'Buka rute'});
-    const cash=S.payments.filter(p=>p.visit&&p.diterima===S.me.id&&p.status==='pending'&&p.metode==='cash').reduce((s,p)=>s+p.jumlah,0);if(cash)out.unshift({t:`Setor uang tagihan ${rp(cash)}`,s:'Uang tunai dari kunjungan belum diverifikasi admin',tone:'bad',act:'go:kunjungan',actTxt:'Lihat'});}
+    const cash=ALERTS?.visit_cash||0;if(cash)out.unshift({t:`Setor uang tagihan ${rp(cash)}`,s:'Uang tunai dari kunjungan belum diverifikasi admin',tone:'bad',act:'go:kunjungan',actTxt:'Lihat'});}
   if(['owner','admin'].includes(role)){salesList().forEach(u=>{const ps=S.plans.filter(p=>p.sales===u.id&&p.tgl===T&&p.status!=='batal');const vs=S.visits.filter(v=>v.sales===u.id&&v.tgl===T);if(ps.length&&!vs.length&&new Date().getHours()>=10)out.push({t:`${u.nama} belum check-in hari ini`,s:`${ps.length} kunjungan direncanakan`,tone:'warn',act:'go:kunjungan',actTxt:'Monitor'});});
     const fl=S.visits.filter(v=>v.tgl>=addDays(T,-1)&&visitFlags(v).length);if(fl.length&&role==='owner')out.push({t:`${fl.length} kunjungan perlu dicek`,s:'Durasi singkat / tanpa GPS / foto lama / lokasi jauh',tone:'warn',act:'go:kunjungan',actTxt:'Cek'});}
   return out.slice(0,10);};
@@ -1499,6 +1531,7 @@ async function load() {
         recalcInvoices();
     }
     render();
+    if (S.me) refreshAlerts();
 }
 
 function showLoadError(error) {
@@ -1554,6 +1587,7 @@ function save() {
             toast('Perubahan belum tersimpan. ' + error.message, 'bad');
         }
     });
+    refreshAlerts();
 }
 
 async function logout() {

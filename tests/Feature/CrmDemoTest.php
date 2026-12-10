@@ -9,6 +9,32 @@ class CrmDemoTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_alerts_only_expose_what_each_role_may_see(): void
+    {
+        $this->seed();
+        $this->getJson('/demo/alerts')->assertForbidden();
+
+        $this->postJson('/demo/login', ['username' => 'owner1', 'password' => 'AltechDemo123!'])->assertNoContent();
+        $state = $this->getJson('/demo')->json('state');
+        $waiting = collect($state['orders'])->where('status', 'baru');
+        $pending = collect($state['payments'])->where('status', 'pending');
+        $owner = $this->getJson('/demo/alerts')->assertOk()
+            ->assertJsonPath('counts.orders_baru', $waiting->count())
+            ->assertJsonPath('counts.payments_pending', $pending->count());
+        $this->assertSame($waiting->pluck('no')->take(-10)->values()->all(), array_column($owner->json('orders'), 'no'));
+
+        $this->postJson('/demo/logout')->assertNoContent();
+        $this->postJson('/demo/login', ['username' => 'ricky', 'password' => 'AltechDemo123!'])->assertNoContent();
+        $sales = $this->getJson('/demo/alerts')->assertOk()
+            ->assertJsonPath('orders', [])
+            ->assertJsonPath('payments', [])
+            ->assertJsonMissingPath('counts.payments_pending');
+        $mine = collect($state['customers'])->where('pic', 'u-rudi')->pluck('nama');
+        foreach ($sales->json('invoices') as $invoice) {
+            $this->assertContains($invoice['cust_nama'], $mine);
+        }
+    }
+
     public function test_demo_accounts_use_laravel_sessions_and_roles(): void
     {
         $this->seed();

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AlertController;
 use App\Http\Controllers\CatalogPageController;
 use App\Http\Controllers\CrmDemoController;
 use App\Http\Controllers\CustomerPageController;
@@ -14,7 +15,8 @@ if (app()->environment('local', 'testing')) {
     Route::get('/demo/orders', OrderPageController::class);
     Route::get('/demo/invoices', [FinancePageController::class, 'invoices']);
     Route::get('/demo/payments', [FinancePageController::class, 'payments']);
-    Route::get('/demo/dashboard', [ReportController::class, 'dashboard']);
+    Route::get('/demo/alerts', AlertController::class);
+    Route::get('/demo/dashboard',[ReportController::class, 'dashboard']);
     Route::get('/demo/reports/finance', [ReportController::class, 'finance']);
     Route::get('/demo/catalog', CatalogPageController::class);
     Route::get('/demo/catalog/lookup', [CatalogPageController::class, 'lookup']);

@@ -24,6 +24,14 @@ class CrmOrder extends Model
         return $this->hasMany(CrmOrderItem::class, 'order_id')->orderBy('position');
     }
 
+    /** Total termasuk PPN; butuh relasi items. */
+    public function total(): int
+    {
+        $subtotal = (int) $this->items->sum(fn (CrmOrderItem $item) => $item->q * $item->h);
+
+        return $subtotal + ($this->ppn ? (int) round($subtotal * ($this->ppnRate ?: 11) / 100) : 0);
+    }
+
     public static function snapshot(): array
     {
         return static::query()->with('items')->orderBy('position')->get()->map(fn (self $order) => $order->toRecord(true))->all();
