@@ -2,10 +2,12 @@
 
 use App\Http\Controllers\CatalogPageController;
 use App\Http\Controllers\CrmDemoController;
+use App\Http\Controllers\CustomerPageController;
 use Illuminate\Support\Facades\Route;
 
 if (app()->environment('local', 'testing')) {
     Route::get('/', [CrmDemoController::class, 'show']);
+    Route::get('/demo/customers', CustomerPageController::class);
     Route::get('/demo/catalog', CatalogPageController::class);
     Route::get('/demo/catalog/lookup', [CatalogPageController::class, 'lookup']);
     Route::get('/demo', [CrmDemoController::class, 'load']);

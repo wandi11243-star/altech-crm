@@ -58,6 +58,26 @@ class CrmDemoTest extends TestCase
         $this->getJson('/demo/catalog/lookup?q=H')->assertUnprocessable();
     }
 
+    public function test_customer_page_is_scoped_to_sales_and_omits_customer_documents(): void
+    {
+        $this->seed();
+        $this->getJson('/demo/customers')->assertForbidden();
+        $this->postJson('/demo/login', ['username' => 'ricky', 'password' => 'AltechDemo123!'])->assertNoContent();
+
+        $this->getJson('/demo/customers')->assertOk()
+            ->assertJsonPath('total', 5)
+            ->assertJsonPath('data.0.nama', 'Toko Sinar Elektrik Nagoya')
+            ->assertJsonMissingPath('data.0.details')
+            ->assertJsonMissingPath('data.0.ktp');
+        $this->getJson('/demo/customers?q=Kepri')->assertOk()->assertJsonPath('total', 0);
+        $this->getJson('/demo/customers?q=Nagoya')->assertOk()->assertJsonPath('total', 1);
+
+        $this->postJson('/demo/logout')->assertNoContent();
+        $this->postJson('/demo/login', ['username' => 'owner1', 'password' => 'AltechDemo123!'])->assertNoContent();
+        $this->getJson('/demo/customers?q=Kepri')->assertOk()
+            ->assertJsonPath('data.0.nama', 'CV Mega Teknik Kepri');
+    }
+
     public function test_demo_changes_persist_across_roles_and_reject_stale_writes(): void
     {
         $this->seed();
@@ -76,7 +96,8 @@ class CrmDemoTest extends TestCase
         $this->putJson('/demo', ['version' => 0, 'state' => $state])->assertConflict();
         $this->getJson('/demo/catalog')->assertJsonPath('data.0.stok', 27);
         $this->assertDatabaseHas('crm_products', ['id' => $state['products'][0]['id'], 'stok' => 27]);
-        unset($state['products']);
+        $this->assertDatabaseHas('crm_customers', ['id' => $state['customers'][0]['id'], 'nama' => 'Pelanggan Demo Batam']);
+        unset($state['products'], $state['customers']);
         $this->putJson('/demo', ['version' => 1, 'state' => $state])->assertOk();
         $this->getJson('/demo')->assertJsonPath('me.role', 'sales')->assertJsonPath('state.me', null)
             ->assertJsonPath('state.products.0.stok', 27);
