@@ -1,6 +1,6 @@
 # ALTECH CRM
 
-Demo lokal Laravel 13 berdasarkan ALTECH_CRM.html. Jalankan dengan PHP 8.4, Composer, dan SQLite. Tampilan prototipe menggunakan Tailwind CDN dan Google Fonts.
+Demo lokal Laravel 13 berdasarkan ALTECH_CRM.html. Jalankan dengan PHP 8.4, Composer, Node.js, dan SQLite atau MySQL. Tailwind dan font dibuild lokal dengan Vite, tanpa CDN.
 
 ## Jalankan demo
 
@@ -22,10 +22,61 @@ Masukkan username dan password secara manual. Password demo kelima akun adalah `
 
 Seeder dapat dijalankan kembali tanpa mereset perubahan. Gunakan `php artisan test` untuk menguji login, pemisahan sesi, persistensi lintas akun, konflik penyimpanan, dan API data per layar.
 
+## Hak akses (RBAC)
+
+Owner mengatur hak akses di **Pengaturan → Hak Akses**: tabel peran × halaman dengan pilihan *Tidak ada*, *Lihat*, atau *Edit*. Owner selalu punya akses penuh. Bawaan sama dengan menu prototipe.
+
+- Setiap API memeriksa hak lihat halamannya. Penyimpanan ditolak (403) bila bagian data yang berubah butuh hak *Edit* yang tidak dimiliki peran itu. Mengubah harga juga butuh izin harga di Pengaturan.
+- Data klaim, barang masuk, mutasi stok, dan target tidak dikirim ke peran yang tidak boleh melihat halamannya.
+- Menu dan tombol di browser menyesuaikan, tetapi server tetap menjadi pemeriksa utama.
+- Belum ada pembatasan per baris di dalam halaman yang diizinkan, kecuali data Sales yang dibatasi ke pelanggannya sendiri.
+
+## Tampilan dan aplikasi ponsel
+
+- Rupiah selalu ditulis penuh, misalnya `Rp 12.500.000`.
+- Dashboard punya grafik omzet Terkini (30 hari), Bulan (12 bulan), dan Tahun (5 tahun) yang dihitung di server.
+- Sidebar bisa diciutkan dan logo kembali ke Dashboard. Di ponsel, menu pindah ke bar bawah, tabel tampil sebagai kartu, dan dialog muncul dari bawah.
+- Aplikasi bisa dipasang (PWA) dari menu browser "Instal aplikasi" atau "Tambahkan ke Layar Utama". PWA butuh HTTPS di server. Service worker hanya menyimpan aset statis, tidak pernah menyimpan data CRM. Ikon ada di `public/pwa/`; jangan pakai nama folder `icons`, karena Apache dan cPanel sudah memakainya sebagai alias.
+
+## Pemeriksaan keamanan
+
+Hasil terakhir (11 Des 2026) sudah memasukkan perbaikan dari pemindaian sebelumnya:
+
+| Alat | Hasil |
+| --- | --- |
+| Trivy 0.77 (`fs`: vuln, secret, misconfig) | 0 temuan di composer.lock dan package-lock.json |
+| `composer audit` dan `npm audit` | 0 kerentanan; dua advisory Laravel diabaikan di composer.json karena rentang versinya salah tulis dan versi terpasang tidak terdampak |
+| SonarQube Community | Quality Gate lulus: 0 bug, 0 kerentanan, 0 security hotspot, 0 code smell; coverage PHP 97,6% |
+| OWASP ZAP baseline | 0 FAIL dan tidak ada risiko High/Medium; sisa temuan Low/Informational dijelaskan di bawah |
+
+Langkah pengamanan yang sudah diterapkan:
+- CSP dengan nonce per permintaan, tanpa script inline.
+- Header keamanan juga terpasang di halaman error.
+- Cookie hanya HttpOnly; token CSRF dikirim lewat meta tag.
+- `X-Powered-By` dihapus.
+- `.htaccess` menambah header keamanan untuk file statis dan menolak akses ke `.env`, `composer.*`, dan `package*.json`.
+
+Dua sisa temuan ZAP perlu dicatat:
+- Temuan Low pada file statis hanya muncul di server bawaan PHP, karena server itu tidak membaca `.htaccess`. Aturannya sudah dicek di Apache.
+- "Session Management Response" adalah cookie sesi biasa.
+
+Hasil ini mengurangi risiko, tetapi tidak menjamin aplikasi 100% aman. Jalankan ulang pemindaian setiap kali ada perubahan besar.
+
+Cara menjalankan dengan Docker:
+1. Trivy: `docker run --rm -v "<folder proyek>:/src:ro" aquasec/trivy fs --scanners vuln,secret,misconfig --skip-dirs /src/node_modules /src`
+2. Coverage PHP (butuh pcov): `php -d pcov.enabled=1 vendor/bin/phpunit --coverage-clover storage/coverage/clover.xml`
+3. SonarQube: jalankan `sonarqube:community` di port 9000, buat token, lalu `docker run --rm -e SONAR_HOST_URL=http://host.docker.internal:9000 -e SONAR_TOKEN=<token> -v "<folder proyek>:/usr/src" sonarsource/sonar-scanner-cli`. Pengaturan ada di `sonar-project.properties`. Frontend diuji dengan tes browser, jadi dikecualikan dari hitungan coverage saja; frontend tetap dianalisis.
+4. OWASP ZAP: `docker run --rm -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t <url aplikasi>`
+
+Untuk produksi:
+- Set `APP_ENV=production`, `APP_DEBUG=false`, dan `SESSION_SECURE_COOKIE=true`.
+- Aktifkan HTTPS. Header HSTS dikirim otomatis bila permintaan memakai HTTPS.
+- Jalankan `npm run build` sebelum upload, karena `public/build` tidak masuk git.
+
 ## Status migrasi
 
 - Tahap 0 dan 1: proyek Laravel, database lokal, akun demo, login Laravel, dan tampilan dari prototipe tersedia. Demo di komputer ini memakai MySQL 8.4 Laragon pada database altech_crm. Instalasi baru dapat memakai SQLite dengan pengaturan bawaan. Git lokal siap untuk menampung perubahan.
-- Tahap 2 sampai 7: modul prototipe tersedia untuk dicoba, dengan penyimpanan berupa dokumen JSON berversi untuk modul lama. Katalog SKU membaca tabel crm_products melalui API terpaginasikan. Form Sales Order dan Penawaran meminta maksimal 10 saran SKU saat pengguna mengetik, lalu mengambil satu produk saat SKU dipilih atau dipindai. Daftar Pelanggan membaca tabel crm_customers melalui API terpaginasikan dan hasil untuk Sales dibatasi menurut penugasan PIC. Pemuatan awal masih menyertakan daftar pelanggan dan produk untuk kompatibilitas dengan form dan laporan lama, sedangkan simpan tanpa perubahan produk hanya mengirim data modul. Aturan akses per modul dan aturan bisnis masih dijalankan di browser. Halaman tim memakai akun dari seeder. Sales Order, Invoice, dan Pembayaran memakai tabel sendiri dengan API terpaginasikan. Angka dashboard (Owner, Admin, Sales) dan Laporan Keuangan dihitung di server. Sisa tagihan dihitung server dari pembayaran yang sudah diverifikasi. Reminder dan badge menu untuk order, invoice, dan pembayaran diambil dari /demo/alerts. Target & Bonus dan Analisa Bisnis dihitung di server per tab. Pemuatan awal tidak lagi membawa order, invoice, dan pembayaran: stok, pengiriman, kunjungan, detail order, dan form mengambilnya dari /demo/records saat dibuka. Saat menyimpan, browser hanya mengirim order, invoice, dan pembayaran yang berubah, dan server tidak menghapus data yang tidak disebut.
+- Tahap 2 sampai 7: modul prototipe tersedia untuk dicoba, dengan penyimpanan berupa dokumen JSON berversi untuk modul lama. Katalog SKU membaca tabel crm_products melalui API terpaginasikan. Form Sales Order dan Penawaran meminta maksimal 10 saran SKU saat pengguna mengetik, lalu mengambil satu produk saat SKU dipilih atau dipindai. Daftar Pelanggan membaca tabel crm_customers melalui API terpaginasikan dan hasil untuk Sales dibatasi menurut penugasan PIC. Pemuatan awal masih menyertakan daftar pelanggan dan produk untuk kompatibilitas dengan form dan laporan lama, sedangkan simpan tanpa perubahan produk hanya mengirim data modul. Aturan bisnis masih dijalankan di browser; hak akses per halaman diperiksa di server (lihat Hak akses). Halaman tim memakai akun dari seeder. Sales Order, Invoice, dan Pembayaran memakai tabel sendiri dengan API terpaginasikan. Angka dashboard (Owner, Admin, Sales) dan Laporan Keuangan dihitung di server. Sisa tagihan dihitung server dari pembayaran yang sudah diverifikasi. Reminder dan badge menu untuk order, invoice, dan pembayaran diambil dari /demo/alerts. Target & Bonus dan Analisa Bisnis dihitung di server per tab. Pemuatan awal tidak lagi membawa order, invoice, dan pembayaran: stok, pengiriman, kunjungan, detail order, dan form mengambilnya dari /demo/records saat dibuka. Saat menyimpan, browser hanya mengirim order, invoice, dan pembayaran yang berubah, dan server tidak menghapus data yang tidak disebut.
 - Alur pengiriman membutuhkan akun dengan peran checker dan supir. Lima akun demo hanya berperan Owner dan Sales, sehingga surat jalan baru belum bisa disiapkan untuk dimuat.
 - Berikutnya: pindahkan master data ke tabel relasional, lalu migrasikan alur penjualan, gudang, pengiriman, keuangan, dan laporan. Terapkan otorisasi dan validasi per tindakan di server serta pengujian tiap alur.
 - Tahap 8: verifikasi platform PHP dan MySQL di cPanel, lalu siapkan deployment ke crm.altechkreasindo.id setelah migrasi backend selesai. Route demo hanya tersedia dengan APP_ENV=local atau testing.

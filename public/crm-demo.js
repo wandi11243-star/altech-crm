@@ -4,7 +4,9 @@ const BLOGO={"Philips": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAANwAAAAuB
 /* ===== UTIL ===== */
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
 /* Rupiah selalu angka penuh dengan titik ribuan: Rp 12.500.000 (tidak disingkat jt/M). */
-const grp=n=>Math.abs(Math.round(+n||0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+/* Pemanggilan async yang sudah menampilkan error sendiri; sisanya dicatat di console. */
+const logError=error=>console.error(error);
+const grp=n=>{const d=String(Math.abs(Math.round(+n||0)));let out='';for(let i=0;i<d.length;i++){if(i&&(d.length-i)%3===0)out+='.';out+=d[i];}return out;};
 const rp=n=>((+n||0)<=-0.5?'-Rp ':'Rp ')+grp(n);
 const uid=p=>p+'-'+Math.random().toString(36).slice(2,8);
 const iso=d=>{const x=new Date(d);x.setMinutes(x.getMinutes()-x.getTimezoneOffset());return x.toISOString().slice(0,10);};
@@ -183,7 +185,7 @@ function navigateTo(button) {
         try {
             render();
             window.scrollTo(0, 0);
-            refreshAlerts();
+            refreshAlerts().catch(logError);
         } catch (error) {
             const target = $('#main');
             target.removeAttribute('aria-busy');
@@ -244,7 +246,7 @@ function renderLogin(){
       <div id="lg-err" role="alert" class="text-xs text-bad mt-2 h-4"></div>
       </form>
     </div></div></div>`;
-  $('#login-form').onsubmit=e=>{e.preventDefault();doLogin();};
+  $('#login-form').onsubmit=e=>{e.preventDefault();doLogin().catch(logError);};
 }
 /* ===== UI HELPERS ===== */
 /* Tombol di HTML memanggil aksi lewat data-call, tanpa script inline, supaya CSP bisa melarang script inline. */
@@ -342,7 +344,7 @@ function mDash(role){
   const quick=office?`<div class="flex flex-wrap gap-2 mb-5">${btn('+ Sales Order','penjualan-new',BP)}${btn('+ Penawaran Proyek','quote-new','bg-navy text-white hover:bg-navy2')}${btn('+ Pelanggan','cust-new',BO)}${role==='sales'?btn('📍 Check-in Kunjungan','visit-new',BO):''}</div>`:role==='gudang'?`<div class="flex flex-wrap gap-2 mb-5">${btn('+ Barang Masuk (GRN)','grn-new',BP)}${btn('🚚 Buat Trip','trip-new','bg-navy text-white')}</div>`:'';
   const brandMix=['owner','admin'].includes(role)?`<div id="dashBrand" class="mt-4"></div>`:'';
   const left=['supir','checker'].includes(role)?deliveryQuick(role):role==='gudang'?gudangQuick():`<div id="dashOrders">${orderSummaryTable(null)}</div>`;
-  if(office)window.__after=()=>{loadDashboard(role);loadOmzetChart();};
+  if(office)window.__after=()=>{loadDashboard(role);loadOmzetChart().catch(logError);};
   return `${quick}<div id="dashCards" class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">${cards}</div>${office?omzetPanel():''}
     <div class="grid lg:grid-cols-3 gap-4"><div class="lg:col-span-2 min-w-0">${sTitle('Siklus operasional')}${cycleStrip()}${left}${brandMix}</div>
     <div>${sTitle('Reminder & tindakan')}<div id="dashReminders">${remindersCard(role)}</div></div></div>`;
@@ -360,7 +362,7 @@ function omzetPanel(){const cur=OMZET_RANGES.find(r=>r[0]===OMZET.range);
     <details class="mt-2 text-sm"><summary class="cursor-pointer text-slate hover:text-ink w-fit">Lihat sebagai tabel</summary><div id="omzetTable" class="mt-2"></div></details></section>`;}
 function omzetRange(k){if(!OMZET_RANGES.some(r=>r[0]===k)||k===OMZET.range)return;OMZET.range=k;OMZET.data=null;
   $$('[data-call="omzetRange"]').forEach(b=>{const on=b.dataset.arg===k;b.setAttribute('aria-selected',on);b.className=`px-3.5 py-1.5 min-h-[36px] rounded-md text-sm font-semibold ${on?'bg-navy text-white':'text-slate hover:text-ink'}`;});
-  const sub=$('#omzetSub');if(sub)sub.textContent=OMZET_RANGES.find(r=>r[0]===k)[2];loadOmzetChart();}
+  const sub=$('#omzetSub');if(sub)sub.textContent=OMZET_RANGES.find(r=>r[0]===k)[2];loadOmzetChart().catch(logError);}
 async function loadOmzetChart(){const box=$('#omzetChart');if(!box)return;const req=++OMZET.req;box.innerHTML=loadingBox('Memuat grafik...');
   try{const data=await demoRequest('/demo/reports/omzet?range='+OMZET.range);if(req!==OMZET.req||!box.isConnected)return;OMZET.data=data.points;drawOmzet();}
   catch(error){if(req===OMZET.req&&box.isConnected)showRetry(box,error,loadOmzetChart);}}
@@ -435,7 +437,7 @@ function loadDashboard(role) {
         $('#dashOrders').innerHTML = orderSummaryTable(data.recent_orders);
         const brand = $('#dashBrand');
         if (brand) brand.innerHTML = panel('Komposisi omzet per brand · ' + mthID(), donut(data.brands.map(b => ({l: b.brand, c: bcol(b.brand), v: b.total}))));
-    });
+    }).catch(logError);
 }
 function reminders(role){const out=[],A=ALERTS||{invoices:[],orders:[],payments:[]};
   A.invoices.forEach(i=>{const d=daysTo(i.jto);if(d<0)out.push({t:`Lewat JTO: ${i.cust_nama}`,s:`${rp(i.sisa)} · telat ${-d} hari`+(i.giro?` · giro cair ${dShort(i.giro)}`:''),tone:'bad',act:'go:piutang',actTxt:'Tagih'});else if(d<=3)out.push({t:`JTO mendekat: ${i.cust_nama}`,s:`${rp(i.sisa)} · ${d} hari lagi`,tone:'warn',act:'go:piutang',actTxt:'Ingatkan'});});
@@ -478,7 +480,7 @@ async function loadCustomers(page) {
         pager.innerHTML = paginationControls(page, data.last_page, data.total, data.from, data.to);
         pager.onclick = event => {
             const button = event.target.closest('button[data-page]');
-            if (button && !button.disabled) loadCustomers(Number(button.dataset.page));
+            if (button && !button.disabled) loadCustomers(Number(button.dataset.page)).catch(logError);
         };
         bindActions();
     } catch (error) {
@@ -489,7 +491,7 @@ async function loadCustomers(page) {
 }
 
 function mPelanggan(role){const add=['admin','sales','owner'].includes(role);
-  window.__after=()=>{loadCustomers(1);$('#custQ').oninput=event=>{custQ=event.target.value;clearTimeout(customerSearchTimer);customerRequest++;customerSearchTimer=setTimeout(()=>loadCustomers(1),250);};};
+  window.__after=()=>{loadCustomers(1).catch(logError);$('#custQ').oninput=event=>{custQ=event.target.value;clearTimeout(customerSearchTimer);customerRequest++;customerSearchTimer=setTimeout(()=>loadCustomers(1).catch(logError),250);};};
   return `${sTitle('Pelanggan (CRM)',add?btn('+ Daftar Pelanggan Baru','cust-new',BP):'')}
   <div class="flex gap-2 mb-4 flex-wrap"><input id="custQ" value="${esc(custQ)}" placeholder="Cari nama, tipe, area, kontak…" class="flex-1 min-w-[220px] rounded-lg border border-line bg-paper px-3 py-2 text-sm"></div>
   <div id="customerCards" class="grid sm:grid-cols-2 xl:grid-cols-3 gap-3"></div>
@@ -535,7 +537,7 @@ async function loadOrders(page) {
         pager.innerHTML = paginationControls(page, data.last_page, data.total, data.from, data.to);
         pager.onclick = event => {
             const button = event.target.closest('button[data-page]');
-            if (button && !button.disabled) loadOrders(Number(button.dataset.page));
+            if (button && !button.disabled) loadOrders(Number(button.dataset.page)).catch(logError);
         };
         bindActions();
     } catch (error) {
@@ -609,7 +611,7 @@ async function loadCatalog(page) {
         pager.innerHTML = paginationControls(page, data.last_page, data.total, data.from, data.to);
         pager.onclick = event => {
             const button = event.target.closest('button[data-page]');
-            if (button && !button.disabled) loadCatalog(Number(button.dataset.page));
+            if (button && !button.disabled) loadCatalog(Number(button.dataset.page)).catch(logError);
         };
         bindActions();
         prefetchCatalog(params, current, body, data.last_page);
@@ -625,7 +627,7 @@ async function loadCatalog(page) {
 
 function mKatalog(role){const editP=canPrice();tab=tab||'produk';
   if(tab==='produk'){const kats=S.kats.filter(k=>!katF.brand||k.brand===katF.brand);const jen=katF.kat?(S.kats.find(k=>k.nama===katF.kat)||{jenis:[]}).jenis:[];
-    window.__after=()=>{loadCatalog(1);const e=$('#katQ');e.oninput=()=>{katF.q=e.value;clearTimeout(catalogTimer);catalogRequest++;catalogTimer=setTimeout(()=>loadCatalog(1),250);};
+    window.__after=()=>{loadCatalog(1).catch(logError);const e=$('#katQ');e.oninput=()=>{katF.q=e.value;clearTimeout(catalogTimer);catalogRequest++;catalogTimer=setTimeout(()=>loadCatalog(1).catch(logError),250);};
       [['katB','brand'],['katK','kat'],['katJ','jenis']].forEach(([id,k])=>{const e=$('#'+id);if(e)e.onchange=()=>{katF[k]=e.value;if(k==='brand'){katF.kat='';katF.jenis='';}if(k==='kat')katF.jenis='';clearTimeout(catalogTimer);renderModule();};});};
     return `${sTitle('Katalog Barang & SKU',(editP?btn('+ Tambah SKU','prod-new',BP)+btn('Import CSV','csv-import',BO):'')+btn('Export CSV','csv-export',BO))}
     ${tabs([['produk','SKU'],['brand','Brand'],['kategori','Kategori & Jenis']],tab)}
@@ -747,7 +749,7 @@ async function loadPaged(key, rowsId, pagerId, url, params, page, render, onData
         pager.innerHTML = paginationControls(page, data.last_page, data.total, data.from, data.to);
         pager.onclick = event => {
             const button = event.target.closest('button[data-page]');
-            if (button && !button.disabled) loadPaged(key, rowsId, pagerId, url, params, Number(button.dataset.page), render, onData);
+            if (button && !button.disabled) loadPaged(key, rowsId, pagerId, url, params, Number(button.dataset.page), render, onData).catch(logError);
         };
         bindActions();
     } catch (error) {
@@ -777,8 +779,8 @@ function invoiceSummary(m) {
 function mPiutang(role){
   const cols=['Pelanggan','Invoice','>Nilai','>Sisa','Jatuh tempo','Status',''];
   window.__after=()=>{
-    loadPaged('inv-open','#invOpenRows','#invOpenPager','/demo/invoices',{section:'open'},1,list=>invoiceRows(list,role),data=>invoiceSummary(data.summary));
-    loadPaged('inv-closed','#invClosedRows','#invClosedPager','/demo/invoices',{section:'closed'},1,list=>invoiceRows(list,role));
+    loadPaged('inv-open','#invOpenRows','#invOpenPager','/demo/invoices',{section:'open'},1,list=>invoiceRows(list,role),data=>invoiceSummary(data.summary)).catch(logError);
+    loadPaged('inv-closed','#invClosedRows','#invClosedPager','/demo/invoices',{section:'closed'},1,list=>invoiceRows(list,role)).catch(logError);
   };
   return `<div id="invoiceSummary" class="min-h-[8rem]"></div>
   ${sTitle('Invoice belum lunas')}${pagedTable(cols,'invOpen')}
@@ -805,8 +807,8 @@ function paymentSummary(m) {
 
 function mVerifikasi(role){
   window.__after=()=>{
-    loadPaged('pay-pending','#payPendingRows','#payPendingPager','/demo/payments',{status:'pending'},1,pendingRows,data=>paymentSummary(data.summary));
-    loadPaged('pay-verified','#payVerifiedRows','#payVerifiedPager','/demo/payments',{status:'verified'},1,verifiedRows);
+    loadPaged('pay-pending','#payPendingRows','#payPendingPager','/demo/payments',{status:'pending'},1,pendingRows,data=>paymentSummary(data.summary)).catch(logError);
+    loadPaged('pay-verified','#payVerifiedRows','#payVerifiedPager','/demo/payments',{status:'verified'},1,verifiedRows).catch(logError);
   };
   return `<div id="paymentSummary" class="min-h-[5rem]"></div>
   ${sTitle('Pembayaran menunggu verifikasi')}
@@ -817,7 +819,7 @@ function mVerifikasi(role){
 
 /* ===== KEUANGAN ===== */
 function mKeuangan(role){
-  window.__after=()=>{const box=$('#financeReport');loadSummary('/demo/reports/finance',box,data=>{box.innerHTML=financeReport(data);});};
+  window.__after=()=>{const box=$('#financeReport');loadSummary('/demo/reports/finance',box,data=>{box.innerHTML=financeReport(data);}).catch(logError);};
   return `<div id="financeReport"><div role="status" class="rounded-xl border border-line bg-paper p-4 text-sm text-slate">Memuat laporan keuangan...</div></div>`;}
 function financeReport(d){
   const omzetM=d.months.map(m=>[mLabel(m.ym),m.omzet]);
@@ -833,7 +835,7 @@ function financeReport(d){
 /* ===== TARGET & BONUS ===== */
 const loadingNote=t=>`<div role="status" class="rounded-xl border border-line bg-paper p-4 text-sm text-slate">${t}</div>`;
 function mTarget(role){
-  window.__after=()=>{const box=$('#targetBody');loadSummary('/demo/reports/sales-performance',box,d=>{box.innerHTML=targetCards(role,d);});};
+  window.__after=()=>{const box=$('#targetBody');loadSummary('/demo/reports/sales-performance',box,d=>{box.innerHTML=targetCards(role,d);}).catch(logError);};
   return `${sTitle('Target & Bonus Sales · '+mthID())}<div id="targetBody">${loadingNote('Memuat target...')}</div>
   <div class="mt-4 bg-paper border border-line rounded-xl p-4 text-xs text-slate"><b class="text-ink">Rumus bonus:</b> omzet ≥100% & tagihan ≥90% → 0,5% omzet · omzet 80–99% → 0,25% · tagihan &lt;90% → bonus ×50%. Target diatur Owner di Pengaturan → Target.</div>`;}
 function targetCards(role,d){let reps=S.users.filter(u=>u.role==='sales');if(role==='sales')reps=reps.filter(u=>u.id===S.me.id);
@@ -851,7 +853,7 @@ function mAnalisa(role){tab=tab||'rekomendasi';
   let body;
   if(local[tab])body=local[tab]();
   else{const draw=remote[tab],url=tab==='sales'?'/demo/reports/sales-performance':'/demo/reports/analysis?section='+tab;
-    window.__after=()=>{const box=$('#analysisBody');loadSummary(url,box,d=>{box.innerHTML=draw(d);});};
+    window.__after=()=>{const box=$('#analysisBody');loadSummary(url,box,d=>{box.innerHTML=draw(d);}).catch(logError);};
     body=`<div id="analysisBody">${loadingNote('Memuat analisa...')}</div>`;}
   return `${sTitle('Analisa Bisnis')}${tabs([['rekomendasi','Rekomendasi'],['brand','Brand & Kategori'],['sku','SKU & Stok'],['pelanggan','Pelanggan'],['proyek','Penawaran'],['sales','Sales'],['kunjungan','Kunjungan'],['tim','Operasional']],tab)}${body}`;}
 function anReko(d){const recs=[];
@@ -895,7 +897,7 @@ let AKSES=null;
 function setAkses(){if(S.me.role!=='owner')return '';window.__after=loadAkses;return `<div id="aksesBox">${loadingBox('Memuat hak akses...')}</div>`;}
 async function loadAkses(){const box=$('#aksesBox');if(!box)return;
   try{AKSES=await demoRequest('/demo/access');if(box.isConnected)box.innerHTML=aksesTable();}
-  catch(error){if(box.isConnected)showRetry(box,error,()=>{box.innerHTML=loadingBox('Memuat hak akses...');loadAkses();});}}
+  catch(error){if(box.isConnected)showRetry(box,error,()=>{box.innerHTML=loadingBox('Memuat hak akses...');loadAkses().catch(logError);});}}
 function aksesTable(){const roles=AKSES.roles.filter(r=>r!=='owner');const lv=[['none','Tidak ada'],['view','Lihat'],['edit','Edit']];
   const rows=Object.entries(AKSES.pages).map(([k,label])=>`<tr class="border-b border-line last:border-0"><td class="py-2.5 pr-4 font-medium text-ink whitespace-nowrap">${esc(label)}</td>${roles.map(r=>`<td class="py-2 px-2"><select data-ak="${r}|${k}" aria-label="${esc(label)} untuk ${esc(ROLES[r].t)}" class="w-full min-w-[7rem] rounded-lg border border-line bg-cream px-2.5 py-1.5 text-sm">${lv.map(([v,t])=>`<option value="${v}" ${AKSES.matrix[r][k]===v?'selected':''}>${t}</option>`).join('')}</select></td>`).join('')}</tr>`).join('');
   return panel('Hak akses per peran',`<p class="text-sm text-slate mb-4">Atur halaman yang boleh dibuka tiap peran. <b>Lihat</b> hanya bisa membaca, <b>Edit</b> bisa menambah dan mengubah data. Owner selalu punya akses penuh.</p>
@@ -1176,11 +1178,11 @@ function bindSkuInput(input, onPick) {
     input.onkeydown = event => {
         if (event.key === 'Enter') {
             event.preventDefault();
-            pick();
+            pick().catch(logError);
         }
     };
     input.onchange = () => {
-        if (Array.from(list.options).some(option => option.value === input.value)) pick();
+        if (Array.from(list.options).some(option => option.value === input.value)) pick().catch(logError);
     };
 }
 
@@ -1281,7 +1283,7 @@ function stokCard(pid){const p=prod(pid);const mv=S.moves.filter(m=>m.pid===pid)
   ${ro.length?`<div class="text-xs font-semibold text-slate mb-1">Dipesan oleh</div><div class="mb-3 text-sm">${ro.map(o=>`<div class="flex justify-between border-b border-line py-1 gap-3"><span>${o.no} · ${esc(cust(o.cust).nama)}</span><b>${o.items.filter(i=>i.pid===pid).reduce((a,i)=>a+i.q,0)}</b></div>`).join('')}</div>`:''}
   <div class="text-xs font-semibold text-slate mb-1">Mutasi terakhir</div><div class="text-sm max-h-60 overflow-y-auto">${mv.map(m=>`<div class="flex justify-between border-b border-line py-1.5 gap-2"><span>${dShort(m.tgl)} · <span class="font-mono text-xs">${esc(m.ref)}</span> <span class="text-xs text-slate">${esc(m.ket)}</span></span><b class="${m.q<0?'text-bad':'text-ok'}">${m.q>0?'+':''}${m.q}</b></div>`).join('')||'<div class="text-slate">Belum ada mutasi tercatat.</div>'}</div>`,{wide:true});}
 function opnameForm(pid){const p=prod(pid);modal('Stock Opname · '+esc(p.sku),`<div class="text-sm mb-3">${esc(p.nama)} — stok sistem <b>${p.stok} ${p.satuan}</b></div>${fld('Stok fisik hasil hitung',inp('op-q','type=number value='+p.stok))}${fld('Alasan selisih',sel('op-r',['Hitung ulang / opname rutin','Barang rusak','Barang hilang','Salah input sebelumnya'].map(x=>[x,x])))}<button data-call="doOpname" data-arg="${pid}" class="w-full bg-navy text-white font-semibold py-2.5 rounded-lg">Simpan penyesuaian</button>`);}
-function doOpname(pid){const p=prod(pid);const n=+$('#op-q').value;if(isNaN(n)||n<0){toast('Isi angka valid','warn');return;}const d=n-p.stok;if(!d){closeModal();return;}p.stok=n;S.moves.push({id:uid('mv'),tgl:today(),pid,q:d,ref:'OPNAME',ket:$('#op-r').value,by:S.me.id});reR(`Stok ${p.sku} disesuaikan (${d>0?'+':''}${d})`);}
+function doOpname(pid){const p=prod(pid);const n=+$('#op-q').value;if(Number.isNaN(n)||n<0){toast('Isi angka valid','warn');return;}const d=n-p.stok;if(!d){closeModal();return;}p.stok=n;S.moves.push({id:uid('mv'),tgl:today(),pid,q:d,ref:'OPNAME',ket:$('#op-r').value,by:S.me.id});reR(`Stok ${p.sku} disesuaikan (${d>0?'+':''}${d})`);}
 let GR=[];
 function grnForm(){GR=[{pid:'',q:1,sn:''}];modal('Barang Masuk dari Principal (GRN)',`<div class="grid sm:grid-cols-3 gap-3">${fld('Principal / brand',sel('g-brand',S.brands.map(b=>[b.nama,b.nama])))}${fld('No. DO / surat jalan principal',inp('g-ref','placeholder="mis. DO/HSI/26/11/0901"'))}${fld('Tanggal datang',inp('g-tgl','type=date value='+today()))}</div><div class="text-xs font-semibold text-slate mb-1">Barang (sesuai DO)</div><div id="grBox"></div><button type="button" data-call="grAdd" class="text-xs font-semibold text-blue mb-3">+ Tambah baris</button>${fld('Catatan kondisi',inp('g-cat','placeholder="mis. 2 dus penyok"'))}<div class="bg-skysoft text-blue2 text-xs rounded-lg p-2.5 mb-3">Setelah disimpan, <b>checker</b> menghitung fisik & verifikasi serial number. Stok bertambah setelah checker konfirmasi.</div><button data-call="saveGrn" class="w-full bg-blue text-white font-semibold py-2.5 rounded-lg">Simpan & kirim ke checker</button>`,{wide:true});
   $('#g-brand').onchange=()=>{GR=[{pid:'',q:1,sn:''}];grRender();};grRender();}
@@ -1325,7 +1327,7 @@ const AREA_LL={'Batam · Batam Kota':[1.1280,104.0530],'Batam · Lubuk Baja':[1.
 const fmtT=ms=>ms?new Date(ms).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}):'-';
 const vName=v=>v.cust?cust(v.cust).nama:((v.baru&&v.baru.nama)||'-');
 const vDur=v=>v.cout&&v.cin?Math.max(0,Math.round((v.cout.ms-v.cin.ms)/60000)):null;
-const pLL=s=>{if(!s)return null;const a=String(s).split(',').map(x=>+x.trim());return a.length===2&&!isNaN(a[0])&&!isNaN(a[1])?a:null;};
+const pLL=s=>{if(!s)return null;const a=String(s).split(',').map(x=>+x.trim());return a.length===2&&!Number.isNaN(a[0])&&!Number.isNaN(a[1])?a:null;};
 function distKm(a,b){if(!a||!b)return null;const R=6371,dl=(b[0]-a[0])*Math.PI/180,dg=(b[1]-a[1])*Math.PI/180;const x=Math.sin(dl/2)**2+Math.cos(a[0]*Math.PI/180)*Math.cos(b[0]*Math.PI/180)*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(x));}
 const planStatus=p=>{if(p.status==='batal')return 'batal';if(p.visit){const v=S.visits.find(x=>x.id===p.visit);return v&&v.status==='berlangsung'?'berlangsung':'dikunjungi';}return p.tgl<today()?'terlewat':'rencana';};
 const PST={rencana:'bg-info/15 text-info',dikunjungi:'bg-ok/15 text-ok',berlangsung:'bg-red text-white',terlewat:'bg-bad/15 text-bad',batal:'bg-slate/15 text-slate'};
@@ -1344,7 +1346,7 @@ const kvSales=()=>S.me.role==='sales'?S.me.id:KV.sales;
 function visitNeeds(){const from=addDays(today(),-(KV.range-1)),day=KV.date||today(),sid=kvSales();
   const needs={active:true,orders:S.visits.filter(v=>v.orderId&&(v.tgl>=from||v.tgl===day||v.tgl===today())).map(v=>v.orderId)};
   // Tab setoran mencocokkan janji bayar dengan pembayaran sejak tanggal kunjungannya.
-  if(tab==='setoran')needs.since=[from,...S.visits.filter(v=>v.janji&&v.janji.tgl&&(!sid||v.sales===sid)).map(v=>v.tgl)].sort()[0];
+  if(tab==='setoran')needs.since=[from,...S.visits.filter(v=>v.janji&&v.janji.tgl&&(!sid||v.sales===sid)).map(v=>v.tgl)].sort((a,b)=>a.localeCompare(b))[0];
   return needs;}
 function mKunjungan(role){if(!KV.date)KV.date=today();
   const T=role==='sales'?[['hari','Hari Ini'],['rencana','Rencana Kunjungan'],['riwayat','Riwayat Laporan'],['setoran','Tagihan & Setoran']]:[['monitor','Monitor Sales'],['rencana','Rencana Kunjungan'],['riwayat','Riwayat Laporan'],['setoran','Tagihan & Setoran'],...(role==='owner'?[['analisa','Analisa Kunjungan']]:[])];
@@ -1815,7 +1817,7 @@ async function load() {
     savedCustomers = JSON.stringify(S.customers);
     resetRecords();
     render();
-    if (S.me) refreshAlerts();
+    if (S.me) refreshAlerts().catch(logError);
 }
 
 function showLoadError(error) {
@@ -1864,7 +1866,7 @@ function save() {
             toast('Perubahan belum tersimpan. ' + error.message, 'bad');
         }
     });
-    refreshAlerts();
+    refreshAlerts().catch(logError);
 }
 
 async function logout() {
