@@ -521,23 +521,95 @@ function sjStop(s,role,act){const o=ordById(s.order),c=cust(o.cust);const done=s
 function sjRow(s,role){return tripDeliver(s.trip||('solo-'+s.id),[s],role);}
 
 /* ===== PIUTANG ===== */
-function mPiutang(role){let inv=S.invoices.slice();if(role==='sales')inv=inv.filter(i=>cust(i.cust).pic===S.me.id);
-  const open=inv.filter(i=>i.sisa>0).sort((a,b)=>a.jto.localeCompare(b.jto));const closed=inv.filter(i=>i.sisa<=0).sort((a,b)=>b.jto.localeCompare(a.jto)).slice(0,15);
-  const tot=open.reduce((s,i)=>s+i.sisa,0),over=open.filter(i=>daysTo(i.jto)<0);
-  const aging=[['Belum JTO',open.filter(i=>daysTo(i.jto)>=0)],['1–30 hari',open.filter(i=>daysTo(i.jto)<0&&daysTo(i.jto)>=-30)],['31–60 hari',open.filter(i=>daysTo(i.jto)<-30&&daysTo(i.jto)>=-60)],['> 60 hari',open.filter(i=>daysTo(i.jto)<-60)]];
-  const row=i=>{const d=daysTo(i.jto);const o=ordById(i.order);const pend=S.payments.some(p=>p.inv===i.id&&p.status==='pending');return `<tr class="border-b border-line last:border-0 ${i.sisa>0&&d<0?'bg-bad/5':''}">${td(`<div class="font-medium">${esc(cust(i.cust).nama)}</div><div class="text-[11px] text-slate">PIC ${uName(cust(i.cust).pic)}</div>`)}${td(`<div class="font-mono text-xs">${o.faktur||o.no||i.id}</div><div class="text-[11px] text-slate">${o.no||''}${i.fp?' · FP '+esc(i.fp):''}</div>`)}${td(rp(i.jumlah),'text-right tabular')}${td(rp(i.sisa),'text-right tabular font-semibold '+(i.sisa>0?'text-bad':'text-ok'))}${td(`${dID(i.jto)}${i.sisa>0?` <span class="text-[11px] ${d<0?'text-bad':'text-slate'}">(${d<0?'telat '+(-d)+'h':d+'h'})</span>`:''}`,'whitespace-nowrap')}${td(badge(i.status)+(pend?'<div class="text-[10px] text-warn mt-0.5">⏳ verifikasi</div>':'')+(i.giro&&i.sisa>0?`<div class="text-[10px] text-info">giro ${dShort(i.giro)}</div>`:''))}
-    ${td(`<div class="flex gap-1 justify-end">${['admin','owner'].includes(role)?sbtn('Invoice','faktur:'+o.id):''}${i.sisa>0&&['admin','sales','owner'].includes(role)?sbtn('Bayar','pay:'+i.id,'bg-ok text-white'):''}${i.sisa>0?sbtn('WA','wa:'+i.id,'border border-ok/40 text-ok'):''}</div>`,'text-right')}</tr>`;};
-  return `<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">${stat('Total piutang',rpk(tot),open.length+' invoice','bad')}${stat('Lewat JTO',rpk(over.reduce((s,i)=>s+i.sisa,0)),over.length+' invoice','warn')}${stat('Giro belum cair',rpk(open.filter(i=>i.giro).reduce((s,i)=>s+i.sisa,0)),'','info')}${stat('JTO ≤ 3 hari',open.filter(i=>daysTo(i.jto)>=0&&daysTo(i.jto)<=3).length,'invoice','warn')}</div>
-  <div class="mb-5">${panel('Umur piutang (aging)',`<div class="grid grid-cols-2 sm:grid-cols-4 gap-3">${aging.map(([l,a],ix)=>`<div class="rounded-lg p-3 ${ix===0?'bg-ok/10':ix===1?'bg-warn/10':'bg-bad/10'}"><div class="text-xs text-slate">${l}</div><div class="font-display font-extrabold text-lg tabular">${rpk(a.reduce((s,i)=>s+i.sisa,0))}</div><div class="text-[11px] text-slate">${a.length} invoice</div></div>`).join('')}</div>`)}</div>
-  ${sTitle('Invoice belum lunas')}${table(['Pelanggan','Invoice','>Nilai','>Sisa','Jatuh tempo','Status',''],open.map(row).join(''),'Tidak ada piutang. 🎉')}
-  <div class="mt-6">${sTitle('Lunas terbaru')}${table(['Pelanggan','Invoice','>Nilai','>Sisa','Jatuh tempo','Status',''],closed.map(row).join(''))}</div>`;}
+let financeRequest = {};
+
+async function loadPaged(key, rowsId, pagerId, url, params, page, render, onData) {
+    const box = $(rowsId);
+    const pager = $(pagerId);
+    if (!box || !pager) return;
+    const request = financeRequest[key] = (financeRequest[key] || 0) + 1;
+    pager.setAttribute('aria-busy', 'true');
+    pager.textContent = 'Memuat data...';
+
+    try {
+        await saves;
+        if (request !== financeRequest[key] || !box.isConnected) return;
+        const data = await demoRequest(url + '?' + new URLSearchParams({...params, page}));
+        if (request !== financeRequest[key] || !box.isConnected) return;
+        if (page > data.last_page) return loadPaged(key, rowsId, pagerId, url, params, data.last_page, render, onData);
+
+        if (onData) onData(data);
+        box.innerHTML = render(data.data);
+        pager.innerHTML = paginationControls(page, data.last_page, data.total, data.from, data.to);
+        pager.onclick = event => {
+            const button = event.target.closest('button[data-page]');
+            if (button && !button.disabled) loadPaged(key, rowsId, pagerId, url, params, Number(button.dataset.page), render, onData);
+        };
+        bindActions();
+    } catch (error) {
+        if (request === financeRequest[key] && box.isConnected) pager.textContent = error.message;
+    } finally {
+        if (request === financeRequest[key] && box.isConnected) pager.removeAttribute('aria-busy');
+    }
+}
+
+const loadingRow = cols => `<tr><td colspan="${cols}" class="px-4 py-8 text-center text-slate">Memuat data...</td></tr>`;
+const pagedTable = (cols, id) => card(`<div class="overflow-x-auto"><table class="w-full text-sm">${TH(cols)}<tbody id="${id}Rows">${loadingRow(cols.length)}</tbody></table></div>`);
+
+function invoiceRows(list, role) {
+  if (!list.length) return '<tr><td colspan="7" class="px-4 py-8 text-center text-slate">Tidak ada invoice.</td></tr>';
+  return list.map(i=>{const d=daysTo(i.jto);return `<tr class="border-b border-line last:border-0 ${i.sisa>0&&d<0?'bg-bad/5':''}">${td(`<div class="font-medium">${esc(i.cust_nama||'-')}</div><div class="text-[11px] text-slate">PIC ${uName(i.pic)}</div>`)}${td(`<div class="font-mono text-xs">${esc(i.faktur||i.order_no||i.id)}</div><div class="text-[11px] text-slate">${esc(i.order_no||'')}${i.fp?' · FP '+esc(i.fp):''}</div>`)}${td(rp(i.jumlah),'text-right tabular')}${td(rp(i.sisa),'text-right tabular font-semibold '+(i.sisa>0?'text-bad':'text-ok'))}${td(`${dID(i.jto)}${i.sisa>0?` <span class="text-[11px] ${d<0?'text-bad':'text-slate'}">(${d<0?'telat '+(-d)+'h':d+'h'})</span>`:''}`,'whitespace-nowrap')}${td(badge(i.status)+(i.pending?'<div class="text-[10px] text-warn mt-0.5">⏳ verifikasi</div>':'')+(i.giro&&i.sisa>0?`<div class="text-[10px] text-info">giro ${dShort(i.giro)}</div>`:''))}
+    ${td(`<div class="flex gap-1 justify-end">${['admin','owner'].includes(role)&&i.order?sbtn('Invoice','faktur:'+i.order):''}${i.sisa>0&&['admin','sales','owner'].includes(role)?sbtn('Bayar','pay:'+i.id,'bg-ok text-white'):''}${i.sisa>0?sbtn('WA','wa:'+i.id,'border border-ok/40 text-ok'):''}</div>`,'text-right')}</tr>`;}).join('');
+}
+
+function invoiceSummary(m) {
+  const box = $('#invoiceSummary');
+  if (!box || !m) return;
+  const names = ['Belum JTO','1–30 hari','31–60 hari','> 60 hari'];
+  box.innerHTML = `<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">${stat('Total piutang',rpk(m.total.sum),m.total.count+' invoice','bad')}${stat('Lewat JTO',rpk(m.over.sum),m.over.count+' invoice','warn')}${stat('Giro belum cair',rpk(m.giro.sum),'','info')}${stat('JTO ≤ 3 hari',m.soon,'invoice','warn')}</div>
+  <div class="mb-5">${panel('Umur piutang (aging)',`<div class="grid grid-cols-2 sm:grid-cols-4 gap-3">${m.aging.map((a,ix)=>`<div class="rounded-lg p-3 ${ix===0?'bg-ok/10':ix===1?'bg-warn/10':'bg-bad/10'}"><div class="text-xs text-slate">${names[ix]}</div><div class="font-display font-extrabold text-lg tabular">${rpk(a.sum)}</div><div class="text-[11px] text-slate">${a.count} invoice</div></div>`).join('')}</div>`)}</div>`;
+}
+
+function mPiutang(role){
+  const cols=['Pelanggan','Invoice','>Nilai','>Sisa','Jatuh tempo','Status',''];
+  window.__after=()=>{
+    loadPaged('inv-open','#invOpenRows','#invOpenPager','/demo/invoices',{section:'open'},1,list=>invoiceRows(list,role),data=>invoiceSummary(data.summary));
+    loadPaged('inv-closed','#invClosedRows','#invClosedPager','/demo/invoices',{section:'closed'},1,list=>invoiceRows(list,role));
+  };
+  return `<div id="invoiceSummary" class="min-h-[8rem]"></div>
+  ${sTitle('Invoice belum lunas')}${pagedTable(cols,'invOpen')}
+  <nav id="invOpenPager" aria-label="Halaman invoice belum lunas" class="flex flex-wrap items-center justify-between gap-2 border border-line rounded-lg bg-paper mt-3 px-3 py-2 text-sm text-slate"></nav>
+  <div class="mt-6">${sTitle('Lunas terbaru')}${pagedTable(cols,'invClosed')}
+  <nav id="invClosedPager" aria-label="Halaman invoice lunas" class="flex flex-wrap items-center justify-between gap-2 border border-line rounded-lg bg-paper mt-3 px-3 py-2 text-sm text-slate"></nav></div>`;}
 
 /* ===== VERIFIKASI PEMBAYARAN ===== */
-function mVerifikasi(role){const pend=S.payments.filter(p=>p.status==='pending');const verif=S.payments.filter(p=>p.status==='verified').sort((a,b)=>b.tgl.localeCompare(a.tgl)).slice(0,10);
-  return `<div class="grid grid-cols-2 lg:grid-cols-3 gap-3 mb-5">${stat('Menunggu verifikasi',pend.length,'cek mutasi rekening / uang fisik','warn')}${stat('Nilai pending',rpk(pend.reduce((s,p)=>s+p.jumlah,0)),'')}${stat('Kas masuk bulan ini',rpk(S.payments.filter(p=>p.status==='verified'&&p.tgl.slice(0,7)===ymNow()).reduce((s,p)=>s+p.jumlah,0)),'terverifikasi','ok')}</div>
+function pendingRows(list) {
+  if (!list.length) return '<tr><td colspan="6" class="px-4 py-8 text-center text-slate">Tidak ada pembayaran menunggu verifikasi.</td></tr>';
+  return list.map(p=>`<tr class="border-b border-line last:border-0">${td(esc(p.cust_nama||'-'),'font-medium')}${td(esc(p.untuk),'font-mono text-xs')}${td(`<span class="capitalize">${p.metode}</span>${p.visit?`<div class="text-[11px] text-blue font-semibold">📍 ditagih saat kunjungan</div>`:''}${p.buktiImg?`<img src="${p.buktiImg}" class="h-12 rounded mt-1 border border-line">`:''}${p.giroCair?`<div class="text-[11px] text-slate">cair ${dShort(p.giroCair)}</div>`:''}${p.bukti?`<div class="text-[11px] text-ok">📎 ${esc(p.bukti)}</div>`:''}`)}${td(rp(p.jumlah),'text-right tabular font-semibold')}${td(`${dShort(p.tgl)}<br>${uName(p.diterima)}`,'text-xs text-slate')}${td(`<div class="flex gap-1 justify-end">${sbtn('✓ Uang masuk','kas-approve:'+p.id,'bg-ok text-white')}${sbtn('Tolak','kas-reject:'+p.id,'text-bad border border-bad/30')}</div>`,'text-right')}</tr>`).join('');
+}
+
+function verifiedRows(list) {
+  if (!list.length) return '<div class="p-5 text-sm text-slate text-center">Belum ada.</div>';
+  return list.map(p=>`<div class="flex justify-between items-center px-4 py-2.5 border-b border-line last:border-0 text-sm gap-2"><div><span class="font-medium">${esc(p.cust_nama||'-')}</span> <span class="text-xs text-slate">· ${p.metode} · ${dShort(p.tgl)}</span></div><div class="flex items-center gap-2"><span class="tabular text-ok font-semibold">${rp(p.jumlah)}</span><span class="text-[11px] text-ok">✓ ${uName(p.verifiedBy||p.diterima)}</span></div></div>`).join('');
+}
+
+function paymentSummary(m) {
+  const box = $('#paymentSummary');
+  if (!box || !m) return;
+  box.innerHTML = `<div class="grid grid-cols-2 lg:grid-cols-3 gap-3 mb-5">${stat('Menunggu verifikasi',m.pending_count,'cek mutasi rekening / uang fisik','warn')}${stat('Nilai pending',rpk(m.pending_sum),'')}${stat('Kas masuk bulan ini',rpk(m.kas_month),'terverifikasi','ok')}</div>`;
+}
+
+function mVerifikasi(role){
+  window.__after=()=>{
+    loadPaged('pay-pending','#payPendingRows','#payPendingPager','/demo/payments',{status:'pending'},1,pendingRows,data=>paymentSummary(data.summary));
+    loadPaged('pay-verified','#payVerifiedRows','#payVerifiedPager','/demo/payments',{status:'verified'},1,verifiedRows);
+  };
+  return `<div id="paymentSummary" class="min-h-[5rem]"></div>
   ${sTitle('Pembayaran menunggu verifikasi')}
-  ${table(['Pelanggan','Untuk','Metode','>Jumlah','Diinput',''],pend.map(p=>`<tr class="border-b border-line last:border-0">${td(esc(cust(p.cust).nama),'font-medium')}${td(p.inv?(ordById((S.invoices.find(i=>i.id===p.inv)||{}).order).faktur||'Pelunasan'):'Order cash/COD','font-mono text-xs')}${td(`<span class="capitalize">${p.metode}</span>${p.visit?`<div class="text-[11px] text-blue font-semibold">📍 ditagih saat kunjungan</div>`:''}${p.buktiImg?`<img src="${p.buktiImg}" class="h-12 rounded mt-1 border border-line">`:''}${p.giroCair?`<div class="text-[11px] text-slate">cair ${dShort(p.giroCair)}</div>`:''}${p.bukti?`<div class="text-[11px] text-ok">📎 ${esc(p.bukti)}</div>`:''}`)}${td(rp(p.jumlah),'text-right tabular font-semibold')}${td(`${dShort(p.tgl)}<br>${uName(p.diterima)}`,'text-xs text-slate')}${td(`<div class="flex gap-1 justify-end">${sbtn('✓ Uang masuk','kas-approve:'+p.id,'bg-ok text-white')}${sbtn('Tolak','kas-reject:'+p.id,'text-bad border border-bad/30')}</div>`,'text-right')}</tr>`).join(''),'Tidak ada pembayaran menunggu verifikasi.')}
-  <div class="mt-6">${sTitle('Terverifikasi terbaru')}${card(verif.map(p=>`<div class="flex justify-between items-center px-4 py-2.5 border-b border-line last:border-0 text-sm gap-2"><div><span class="font-medium">${esc(cust(p.cust).nama)}</span> <span class="text-xs text-slate">· ${p.metode} · ${dShort(p.tgl)}</span></div><div class="flex items-center gap-2"><span class="tabular text-ok font-semibold">${rp(p.jumlah)}</span><span class="text-[11px] text-ok">✓ ${uName(p.verifiedBy||p.diterima)}</span></div></div>`).join('')||'<div class="p-5 text-sm text-slate text-center">Belum ada.</div>','overflow-hidden')}</div>`;}
+  ${pagedTable(['Pelanggan','Untuk','Metode','>Jumlah','Diinput',''],'payPending')}
+  <nav id="payPendingPager" aria-label="Halaman pembayaran menunggu verifikasi" class="flex flex-wrap items-center justify-between gap-2 border border-line rounded-lg bg-paper mt-3 px-3 py-2 text-sm text-slate"></nav>
+  <div class="mt-6">${sTitle('Terverifikasi terbaru')}<div class="bg-paper border border-line rounded-xl overflow-hidden"><div id="payVerifiedRows"><div class="p-5 text-sm text-slate text-center">Memuat data...</div></div></div>
+  <nav id="payVerifiedPager" aria-label="Halaman pembayaran terverifikasi" class="flex flex-wrap items-center justify-between gap-2 border border-line rounded-lg bg-paper mt-3 px-3 py-2 text-sm text-slate"></nav></div>`;}
 
 /* ===== KEUANGAN ===== */
 function mKeuangan(role){const months=monthsBack(6);
@@ -1356,6 +1428,8 @@ let version = 0;
 let savedProducts;
 let savedCustomers;
 let savedOrders;
+let savedInvoices;
+let savedPayments;
 let saves = Promise.resolve();
 let saveFailed = false;
 
@@ -1385,6 +1459,8 @@ async function load() {
     savedProducts = JSON.stringify(S.products);
     savedCustomers = JSON.stringify(S.customers);
     savedOrders = JSON.stringify(S.orders);
+    savedInvoices = JSON.stringify(S.invoices);
+    savedPayments = JSON.stringify(S.payments);
 
     if (S.me) {
         recalcInvoices();
@@ -1413,11 +1489,13 @@ async function doLogin() {
 
 function save() {
     catalogBuffer = null;
-    const {products, customers, orders, ...state} = S;
+    const {products, customers, orders, invoices, payments, ...state} = S;
     const snapshot = JSON.stringify({...state, me: null});
     const productSnapshot = JSON.stringify(products);
     const customerSnapshot = JSON.stringify(customers);
     const orderSnapshot = JSON.stringify(orders);
+    const invoiceSnapshot = JSON.stringify(invoices);
+    const paymentSnapshot = JSON.stringify(payments);
     saves = saves.then(async () => {
         if (saveFailed) return;
 
@@ -1426,6 +1504,8 @@ function save() {
             if (productSnapshot !== savedProducts) state.products = JSON.parse(productSnapshot);
             if (customerSnapshot !== savedCustomers) state.customers = JSON.parse(customerSnapshot);
             if (orderSnapshot !== savedOrders) state.orders = JSON.parse(orderSnapshot);
+            if (invoiceSnapshot !== savedInvoices) state.invoices = JSON.parse(invoiceSnapshot);
+            if (paymentSnapshot !== savedPayments) state.payments = JSON.parse(paymentSnapshot);
             const result = await demoRequest('/demo', {
                 method: 'PUT',
                 body: JSON.stringify({version, state}),
@@ -1434,6 +1514,8 @@ function save() {
             savedProducts = productSnapshot;
             savedCustomers = customerSnapshot;
             savedOrders = orderSnapshot;
+            savedInvoices = invoiceSnapshot;
+            savedPayments = paymentSnapshot;
         } catch (error) {
             saveFailed = true;
             toast('Perubahan belum tersimpan. ' + error.message, 'bad');

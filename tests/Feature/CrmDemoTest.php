@@ -105,6 +105,38 @@ class CrmDemoTest extends TestCase
         $this->getJson('/demo/orders?status=bogus')->assertUnprocessable();
     }
 
+    public function test_finance_pages_are_scoped_summarised_and_paginated(): void
+    {
+        $this->seed();
+        $this->getJson('/demo/invoices?section=open')->assertForbidden();
+        $this->postJson('/demo/login', ['username' => 'ricky', 'password' => 'AltechDemo123!'])->assertNoContent();
+
+        $open = $this->getJson('/demo/invoices?section=open')->assertOk()
+            ->assertJsonStructure(['data', 'summary' => ['total', 'over', 'giro', 'soon', 'aging']]);
+        foreach ($open->json('data') as $invoice) {
+            $this->assertGreaterThan(0, $invoice['sisa']);
+            $this->assertSame('u-rudi', $invoice['pic']);
+        }
+        $this->assertSame($open->json('total'), $open->json('summary.total.count'));
+        $this->getJson('/demo/invoices?section=bogus')->assertUnprocessable();
+        $this->getJson('/demo/payments?status=pending')->assertForbidden();
+
+        $this->postJson('/demo/logout')->assertNoContent();
+        $this->postJson('/demo/login', ['username' => 'owner1', 'password' => 'AltechDemo123!'])->assertNoContent();
+        $all = $this->getJson('/demo/invoices?section=open')->assertOk();
+        $this->assertGreaterThanOrEqual($open->json('total'), $all->json('total'));
+        $this->assertSame(
+            collect($all->json('data'))->sortBy('jto')->pluck('id')->all(),
+            collect($all->json('data'))->pluck('id')->all()
+        );
+        $pending = $this->getJson('/demo/payments?status=pending')->assertOk()->assertJsonStructure(['summary' => ['pending_count', 'pending_sum', 'kas_month']]);
+        foreach ($pending->json('data') as $payment) {
+            $this->assertSame('pending', $payment['status']);
+        }
+        $this->getJson('/demo/payments?status=verified')->assertOk()->assertJsonMissingPath('summary');
+        $this->assertDatabaseCount('crm_payments', 23);
+    }
+
     public function test_demo_changes_persist_across_roles_and_reject_stale_writes(): void
     {
         $this->seed();

@@ -3,6 +3,8 @@
 namespace Database\Seeders;
 
 use App\Models\CrmCustomer;
+use App\Models\CrmInvoice;
+use App\Models\CrmPayment;
 use App\Models\CrmOrder;
 use App\Models\CrmProduct;
 use Illuminate\Database\Seeder;
@@ -21,9 +23,11 @@ class DatabaseSeeder extends Seeder
         $products = $data['products'];
         $customers = $data['customers'];
         $orders = $data['orders'];
-        unset($data['products'], $data['customers'], $data['orders']);
+        $invoices = $data['invoices'];
+        $payments = $data['payments'];
+        unset($data['products'], $data['customers'], $data['orders'], $data['invoices'], $data['payments']);
 
-        DB::transaction(function () use ($data, $products, $customers, $orders) {
+        DB::transaction(function () use ($data, $products, $customers, $orders, $invoices, $payments) {
             foreach ($data['users'] as $account) {
                 $query = DB::table('users')->where('crm_id', $account['id']);
                 if ($query->exists()) {
@@ -57,6 +61,8 @@ class DatabaseSeeder extends Seeder
                 CrmProduct::replaceCatalog($products);
                 CrmCustomer::replaceCustomers($customers);
                 CrmOrder::replaceOrders($orders);
+                CrmInvoice::replaceAll($invoices);
+                CrmPayment::replaceAll($payments);
             }
             $row = DB::table('crm_demo_states')->lockForUpdate()->find(1);
             $state = json_decode($row->payload, true, flags: JSON_THROW_ON_ERROR);

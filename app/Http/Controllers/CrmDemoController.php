@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\CrmCustomer;
+use App\Models\CrmInvoice;
+use App\Models\CrmPayment;
 use App\Models\CrmOrder;
 use App\Models\CrmProduct;
 use Illuminate\Http\Request;
@@ -30,6 +32,8 @@ class CrmDemoController extends Controller
 
             $state['customers'] = CrmCustomer::snapshot();
             $state['orders'] = CrmOrder::snapshot();
+            $state['invoices'] = CrmInvoice::snapshot();
+            $state['payments'] = CrmPayment::snapshot();
 
             return [$row, $state];
         });
@@ -104,6 +108,25 @@ class CrmDemoController extends Controller
             'state.orders.*.items.*.list' => ['nullable', 'integer', 'min:0'],
             'state.orders.*.items.*.d' => ['nullable', 'numeric', 'between:0,100'],
             'state.orders.*.items.*.h' => ['required', 'integer', 'min:0'],
+            'state.invoices' => ['sometimes', 'array', 'list'],
+            'state.invoices.*.id' => ['required', 'string', 'max:64', 'distinct:ignore_case'],
+            'state.invoices.*.cust' => ['required', 'string', 'max:64'],
+            'state.invoices.*.order' => ['nullable', 'string', 'max:64'],
+            'state.invoices.*.jumlah' => ['required', 'integer', 'min:0'],
+            'state.invoices.*.sisa' => ['required', 'integer', 'min:0'],
+            'state.invoices.*.jto' => ['nullable', 'date_format:Y-m-d'],
+            'state.invoices.*.giro' => ['nullable', 'date_format:Y-m-d'],
+            'state.invoices.*.status' => ['required', 'in:belum,sebagian,lunas'],
+            'state.payments' => ['sometimes', 'array', 'list'],
+            'state.payments.*.id' => ['required', 'string', 'max:64', 'distinct:ignore_case'],
+            'state.payments.*.cust' => ['required', 'string', 'max:64'],
+            'state.payments.*.inv' => ['nullable', 'string', 'max:64'],
+            'state.payments.*.tgl' => ['required', 'date_format:Y-m-d'],
+            'state.payments.*.jumlah' => ['required', 'integer', 'min:0'],
+            'state.payments.*.metode' => ['nullable', 'string', 'max:64'],
+            'state.payments.*.diterima' => ['nullable', 'string', 'max:64'],
+            'state.payments.*.status' => ['required', 'in:pending,verified'],
+            'state.payments.*.verifiedBy' => ['nullable', 'string', 'max:64'],
             'state.products' => ['sometimes', 'array', 'list'],
             'state.products.*.id' => ['required', 'string', 'max:64', 'distinct:ignore_case'],
             'state.products.*.sku' => ['required', 'string', 'max:150', 'distinct:ignore_case'],
@@ -121,12 +144,14 @@ class CrmDemoController extends Controller
         $products = $state['products'] ?? null;
         $customers = $state['customers'] ?? null;
         $orders = $state['orders'] ?? null;
-        unset($state['products'], $state['customers'], $state['orders']);
+        $invoices = $state['invoices'] ?? null;
+        $payments = $state['payments'] ?? null;
+        unset($state['products'], $state['customers'], $state['orders'], $state['invoices'], $state['payments']);
         $state['me'] = null;
         $state['users'] = DB::table('users')->whereNotNull('crm_id')
             ->get(['crm_id as id', 'username as user', 'name as nama', 'role'])->all();
 
-        DB::transaction(function () use ($data, $state, $products, $customers, $orders) {
+        DB::transaction(function () use ($data, $state, $products, $customers, $orders, $invoices, $payments) {
             $updated = DB::table('crm_demo_states')
                 ->where('id', 1)
                 ->where('version', $data['version'])
@@ -144,6 +169,12 @@ class CrmDemoController extends Controller
             }
             if ($orders !== null) {
                 CrmOrder::replaceOrders($orders);
+            }
+            if ($invoices !== null) {
+                CrmInvoice::replaceAll($invoices);
+            }
+            if ($payments !== null) {
+                CrmPayment::replaceAll($payments);
             }
         });
 
