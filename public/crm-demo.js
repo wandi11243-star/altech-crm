@@ -120,7 +120,7 @@ function navigateTo(button) {
     const main = $('#main');
     const request = ++navigationRequest;
     main.setAttribute('aria-busy', 'true');
-    main.innerHTML = `<div role="status" class="flex items-center gap-3 rounded-xl border border-line bg-paper p-4 text-sm text-slate"><span aria-hidden="true" class="h-4 w-4 rounded-full border-2 border-line border-t-blue motion-safe:animate-spin"></span>Memuat ${esc(button.textContent.trim())}?</div>`;
+    main.innerHTML = `<div role="status" class="flex items-center gap-3 rounded-xl border border-line bg-paper p-4 text-sm text-slate"><span aria-hidden="true" class="h-4 w-4 rounded-full border-2 border-line border-t-blue motion-safe:animate-spin"></span>Memuat ${esc(button.textContent.trim())}...</div>`;
     $('#drawer').classList.add('hidden');
 
     requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -221,23 +221,61 @@ const omzetOf=(f=()=>true)=>S.orders.filter(o=>SHIPPED.includes(o.status)&&f(o))
 const salesTag=(uidv,ym)=>{const mc=S.customers.filter(c=>c.pic===uidv).map(c=>c.id);return S.payments.filter(p=>p.status==='verified'&&mc.includes(p.cust)&&p.tgl.slice(0,7)===ym).reduce((s,p)=>s+p.jumlah,0);};
 const pipeVal=f=>S.quotes.filter(q=>['draft','terkirim','nego'].includes(q.status)&&(!f||f(q))).reduce((s,q)=>s+oSub(q),0);
 function mDash(role){
-  const T=today(),ym=ymNow();
-  const piut=S.invoices.filter(i=>i.sisa>0),totPiutang=piut.reduce((s,i)=>s+i.sisa,0),over=piut.filter(i=>daysTo(i.jto)<0);
-  const omzetBulan=omzetOf(o=>o.tgl.slice(0,7)===ym);
+  const office=['owner','admin','sales'].includes(role);
   let cards='';
-  if(role==='owner')cards=[stat('Omzet bulan ini (DPP)',rpk(omzetBulan),'order terkirim/selesai'),stat('Total piutang',rpk(totPiutang),`${over.length} invoice lewat JTO`,'bad'),stat('Pipeline penawaran',rpk(pipeVal()),S.quotes.filter(q=>['draft','terkirim','nego'].includes(q.status)).length+' penawaran aktif','blue'),stat('Perlu approval',S.orders.filter(o=>o.status==='baru').length+S.customers.filter(c=>c.status==='prospek').length+S.quotes.filter(q=>q.hargaOk===false).length,'order · pelanggan · harga','warn')].join('');
-  else if(role==='sales'){const t=S.targets.find(x=>x.sales===S.me.id)||{omzet:1,tagihan:1};const mo=omzetOf(o=>o.sales===S.me.id&&o.tgl.slice(0,7)===ym);const mp=S.customers.filter(c=>c.pic===S.me.id).reduce((s,c)=>s+custPiutang(c.id),0);cards=[stat('Omzet saya',rpk(mo),'target '+rpk(t.omzet)),stat('Capaian target',Math.round(mo/t.omzet*100)+'%','',(mo/t.omzet>=.8?'ok':'warn')),stat('Pipeline penawaran saya',rpk(pipeVal(q=>q.sales===S.me.id)),'','blue'),stat('Piutang pelanggan saya',rpk(mp),'wajib ditagih','bad')].join('');}
-  else if(role==='admin')cards=[stat('Order perlu SJ',S.orders.filter(o=>o.status==='disetujui').length,'sudah disetujui','blue'),stat('Bayar menunggu verifikasi',S.payments.filter(p=>p.status==='pending').length,'','warn'),stat('Total piutang',rpk(totPiutang),over.length+' lewat JTO','bad'),stat('Klaim garansi aktif',S.claims.filter(c=>['diajukan','dikirim_principal'].includes(c.status)).length,'','ink')].join('');
+  if(office)cards=Array(4).fill(stat('Memuat...','—','')).join('');
   else if(role==='gudang')cards=[stat('SJ perlu assign',S.sjs.filter(s=>s.status==='perlu_assign').length,'','warn'),stat('Siap dimuat',S.sjs.filter(s=>s.status==='siap_muat').length,'','blue'),stat('Barang masuk menunggu cek',S.grns.filter(g=>g.status==='menunggu_cek').length,'','warn'),stat('SKU di bawah minimum',lowStock().length,'perlu PO ke principal','bad')].join('');
   else if(role==='checker')cards=[stat('Cek muatan',S.sjs.filter(s=>s.status==='siap_muat'&&s.checker===S.me.id&&!s.cek).length,'menunggu Anda','warn'),stat('Cek barang masuk',S.grns.filter(g=>g.status==='menunggu_cek').length,'dari principal','warn'),stat('Muatan dicek (total)',S.sjs.filter(s=>s.cek&&s.checker===S.me.id).length,'','ok'),stat('Unit ber-SN di gudang',S.units.filter(u=>u.status==='gudang').length,'AC & MCCB','ink')].join('');
   else if(role==='supir')cards=[stat('Pengantaran aktif',S.sjs.filter(s=>s.supir===S.me.id&&['siap_muat','dikirim'].includes(s.status)).length,''),stat('Selesai (total)',S.sjs.filter(s=>s.supir===S.me.id&&s.status==='selesai').length,'','ok')].join('');
   const rem=reminders(role);
-  const quick=['sales','admin','owner'].includes(role)?`<div class="flex flex-wrap gap-2 mb-5">${btn('+ Sales Order','penjualan-new',BP)}${btn('+ Penawaran Proyek','quote-new','bg-navy text-white hover:bg-navy2')}${btn('+ Pelanggan','cust-new',BO)}${role==='sales'?btn('📍 Check-in Kunjungan','visit-new',BO):''}</div>`:role==='gudang'?`<div class="flex flex-wrap gap-2 mb-5">${btn('+ Barang Masuk (GRN)','grn-new',BP)}${btn('🚚 Buat Trip','trip-new','bg-navy text-white')}</div>`:'';
-  const brandMix=['owner','admin'].includes(role)?`<div class="mt-4">${panel('Komposisi omzet per brand · '+mthID(),donut(['Hisense','Philips','Siemens'].map(b=>({l:b,c:bcol(b),v:S.orders.filter(o=>SHIPPED.includes(o.status)&&o.tgl.slice(0,7)===ym).reduce((s,o)=>s+o.items.filter(i=>i.brand===b).reduce((a,i)=>a+i.q*i.h,0),0)}))))}</div>`:'';
-  const left=['supir','checker'].includes(role)?deliveryQuick(role):role==='gudang'?gudangQuick():pipelineTable();
-  return `${quick}<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">${cards}</div>
+  const quick=office?`<div class="flex flex-wrap gap-2 mb-5">${btn('+ Sales Order','penjualan-new',BP)}${btn('+ Penawaran Proyek','quote-new','bg-navy text-white hover:bg-navy2')}${btn('+ Pelanggan','cust-new',BO)}${role==='sales'?btn('📍 Check-in Kunjungan','visit-new',BO):''}</div>`:role==='gudang'?`<div class="flex flex-wrap gap-2 mb-5">${btn('+ Barang Masuk (GRN)','grn-new',BP)}${btn('🚚 Buat Trip','trip-new','bg-navy text-white')}</div>`:'';
+  const brandMix=['owner','admin'].includes(role)?`<div id="dashBrand" class="mt-4"></div>`:'';
+  const left=['supir','checker'].includes(role)?deliveryQuick(role):role==='gudang'?gudangQuick():`<div id="dashOrders">${orderSummaryTable(null)}</div>`;
+  if(office)window.__after=()=>loadDashboard(role);
+  return `${quick}<div id="dashCards" class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">${cards}</div>
     <div class="grid lg:grid-cols-3 gap-4"><div class="lg:col-span-2 min-w-0">${sTitle('Siklus operasional')}${cycleStrip()}${left}${brandMix}</div>
     <div>${sTitle('Reminder & tindakan')}${card(rem.length?rem.map(r=>`<div class="flex gap-3 p-3 border-b border-line last:border-0"><div class="w-2 h-2 rounded-full mt-1.5 shrink-0 bg-${r.tone}"></div><div class="text-sm min-w-0"><div class="text-ink font-medium">${esc(r.t)}</div><div class="text-xs text-slate">${esc(r.s)}</div>${r.act?`<button data-act="${r.act}" class="text-xs text-blue font-semibold mt-1">${r.actTxt} →</button>`:''}</div></div>`).join(''):'<div class="p-5 text-sm text-slate text-center">Tidak ada reminder. 👍</div>','overflow-hidden')}</div></div>`;
+}
+/* Angka order, invoice, dan pembayaran datang dari server; penawaran, target, dan klaim masih dari data modul. */
+function dashboardCards(role,d){
+  if(role==='owner'){const q=S.quotes.filter(q=>['draft','terkirim','nego'].includes(q.status));
+    return [stat('Omzet bulan ini (DPP)',rpk(d.omzet_month),'order terkirim/selesai'),stat('Total piutang',rpk(d.piutang.sum),`${d.piutang.over_count} invoice lewat JTO`,'bad'),stat('Pipeline penawaran',rpk(pipeVal()),q.length+' penawaran aktif','blue'),stat('Perlu approval',d.orders_baru+d.prospek+S.quotes.filter(q=>q.hargaOk===false).length,'order · pelanggan · harga','warn')].join('');}
+  if(role==='sales'){const t=S.targets.find(x=>x.sales===S.me.id)||{omzet:1,tagihan:1};const p=d.omzet_month/(t.omzet||1);
+    return [stat('Omzet saya',rpk(d.omzet_month),'target '+rpk(t.omzet)),stat('Capaian target',Math.round(p*100)+'%','',(p>=.8?'ok':'warn')),stat('Pipeline penawaran saya',rpk(pipeVal(q=>q.sales===S.me.id)),'','blue'),stat('Piutang pelanggan saya',rpk(d.piutang.sum),'wajib ditagih','bad')].join('');}
+  return [stat('Order perlu SJ',d.orders_disetujui,'sudah disetujui','blue'),stat('Bayar menunggu verifikasi',d.payments_pending,'','warn'),stat('Total piutang',rpk(d.piutang.sum),d.piutang.over_count+' lewat JTO','bad'),stat('Klaim garansi aktif',S.claims.filter(c=>['diajukan','dikirim_principal'].includes(c.status)).length,'','ink')].join('');
+}
+function orderSummaryTable(list){
+  const rows=(list||[]).map(o=>`<tr class="border-b border-line last:border-0 hover:bg-cream cursor-pointer" data-act="order-view:${esc(o.id)}">${td(`<span class="font-mono text-xs">${esc(o.no)}</span>`)}${td(`<div class="font-medium">${esc(o.cust_nama||'-')}</div>${o.proyek?`<div class="text-[11px] text-slate">${esc(o.proyek)}</div>`:''}`)}${td(esc(uName(o.sales)),'text-slate')}${td(rp(o.total),'text-right tabular')}${td(badge(o.status))}</tr>`).join('');
+  return table(['No','Pelanggan','Sales','>Nilai','Status'],rows,list?'Belum ada order.':'Memuat data...');
+}
+let summaryRequest = 0;
+
+async function loadSummary(url, box, render) {
+    if (!box) return;
+    const request = ++summaryRequest;
+
+    try {
+        await saves;
+        if (request !== summaryRequest || !box.isConnected) return;
+        const data = await demoRequest(url);
+        if (request !== summaryRequest || !box.isConnected) return;
+        render(data);
+        bindActions();
+    } catch (error) {
+        if (request !== summaryRequest || !box.isConnected) return;
+        box.innerHTML = `<div role="alert" class="col-span-full rounded-xl border border-line bg-paper p-4 text-sm text-bad">${esc(error.message)} <button type="button" class="ml-2 font-semibold text-blue">Coba lagi</button></div>`;
+        box.querySelector('button').onclick = () => loadSummary(url, box, render);
+    }
+}
+
+function loadDashboard(role) {
+    const cards = $('#dashCards');
+    loadSummary('/demo/dashboard', cards, data => {
+        cards.innerHTML = dashboardCards(role, data);
+        $('#dashOrders').innerHTML = orderSummaryTable(data.recent_orders);
+        const brand = $('#dashBrand');
+        if (brand) brand.innerHTML = panel('Komposisi omzet per brand · ' + mthID(), donut(data.brands.map(b => ({l: b.brand, c: bcol(b.brand), v: b.total}))));
+    });
 }
 function reminders(role){const out=[];
   if(['owner','admin','sales'].includes(role))S.invoices.filter(i=>i.sisa>0).forEach(i=>{const d=daysTo(i.jto),c=cust(i.cust);if(role==='sales'&&c.pic!==S.me.id)return;if(d<0)out.push({t:`Lewat JTO: ${c.nama}`,s:`${rp(i.sisa)} · telat ${-d} hari`+(i.giro?` · giro cair ${dShort(i.giro)}`:''),tone:'bad',act:'go:piutang',actTxt:'Tagih'});else if(d<=3)out.push({t:`JTO mendekat: ${c.nama}`,s:`${rp(i.sisa)} · ${d} hari lagi`,tone:'warn',act:'go:piutang',actTxt:'Ingatkan'});});
@@ -253,8 +291,6 @@ function reminders(role){const out=[];
   if(role==='supir')S.sjs.filter(s=>s.supir===S.me.id&&s.status==='dikirim').forEach(s=>out.push({t:`Antar ke ${cust(ordById(s.order).cust).nama}`,s:ordById(s.order).alamat||'',tone:'info',act:'go:pengantaran',actTxt:'Buka'}));
   return out.slice(0,9);}
 function cycleStrip(){const st=['Kunjungan','Penawaran','Sales Order','Approval','Surat Jalan','Cek Muat + SN','Kirim','Serah Terima','Invoice + PPN','Bayar','Verifikasi','Repeat'];return `<div class="bg-paper border border-line rounded-xl p-3 mb-4 overflow-x-auto"><div class="flex items-center gap-1 min-w-max">${st.map((s,i)=>`<span class="text-xs font-semibold text-ink bg-cream border border-line rounded-full px-3 py-1">${s}</span>${i<st.length-1?'<span class="text-red text-xs">→</span>':''}`).join('')}</div></div>`;}
-function pipelineTable(){let os=S.orders.slice();if(S.me.role==='sales')os=os.filter(o=>o.sales===S.me.id);os=os.sort((a,b)=>b.tgl.localeCompare(a.tgl)).slice(0,8);
-  return table(['No','Pelanggan','Sales','>Nilai','Status'],os.map(o=>`<tr class="border-b border-line last:border-0 hover:bg-cream cursor-pointer" data-act="order-view:${o.id}">${td(`<span class="font-mono text-xs">${o.no}</span>`)}${td(`<div class="font-medium">${esc(cust(o.cust).nama)}</div>${o.proyek?`<div class="text-[11px] text-slate">${esc(o.proyek)}</div>`:''}`)}${td(uName(o.sales),'text-slate')}${td(rp(oTotal(o)),'text-right tabular')}${td(badge(o.status))}</tr>`).join(''));}
 function gudangQuick(){const ls=lowStock().slice(0,8);return panel('Stok di bawah minimum',ls.length?`<div class="divide-y divide-line">${ls.map(p=>`<div class="flex justify-between items-center py-2 text-sm"><div><div class="font-medium">${esc(p.nama)}</div><div class="text-[11px] text-slate font-mono">${p.sku}</div></div><div class="text-right"><div class="font-bold text-bad tabular">${p.stok} ${p.satuan}</div><div class="text-[11px] text-slate">min ${p.min}</div></div></div>`).join('')}</div>`:'<div class="text-sm text-slate">Semua stok aman.</div>');}
 function deliveryQuick(role){const m=S.sjs.filter(s=>role==='supir'?s.supir===S.me.id:s.checker===S.me.id).filter(s=>s.status!=='selesai'&&s.status!=='perlu_assign');return m.length?`<div class="grid gap-3">${m.map(s=>sjRow(s,role)).join('')}</div>`:empty('Tidak ada tugas aktif.');}
 
@@ -612,21 +648,18 @@ function mVerifikasi(role){
   <nav id="payVerifiedPager" aria-label="Halaman pembayaran terverifikasi" class="flex flex-wrap items-center justify-between gap-2 border border-line rounded-lg bg-paper mt-3 px-3 py-2 text-sm text-slate"></nav></div>`;}
 
 /* ===== KEUANGAN ===== */
-function mKeuangan(role){const months=monthsBack(6);
-  const omzetM=months.map(m=>[mLabel(m),omzetOf(o=>o.tgl.slice(0,7)===m)]);
-  const kasM=months.map(m=>[mLabel(m),S.payments.filter(p=>p.status==='verified'&&p.tgl.slice(0,7)===m).reduce((s,p)=>s+p.jumlah,0)]);
-  const ym=ymNow();const omzet=omzetM[5][1],masuk=kasM[5][1];
-  const ppnBulan=S.orders.filter(o=>SHIPPED.includes(o.status)&&o.tgl.slice(0,7)===ym).reduce((s,o)=>s+oPPN(o),0);
-  const byMet={};S.payments.filter(p=>p.status==='verified').forEach(p=>byMet[p.metode]=(byMet[p.metode]||0)+p.jumlah);
+function mKeuangan(role){
+  window.__after=()=>{const box=$('#financeReport');loadSummary('/demo/reports/finance',box,data=>{box.innerHTML=financeReport(data);});};
+  return `<div id="financeReport"><div role="status" class="rounded-xl border border-line bg-paper p-4 text-sm text-slate">Memuat laporan keuangan...</div></div>`;}
+function financeReport(d){
+  const omzetM=d.months.map(m=>[mLabel(m.ym),m.omzet]);
+  const kasM=d.months.map(m=>[mLabel(m.ym),m.kas]);
+  const now=d.months[d.months.length-1];
   const metC={cash:'#2F9E6B',transfer:'#D92E35',giro:'#D08A1E',cod:'#CF364C'};
-  const piutang=S.invoices.reduce((s,i)=>s+i.sisa,0);
-  const brandM=['Hisense','Philips','Siemens'].map(b=>[b,S.orders.filter(o=>SHIPPED.includes(o.status)).reduce((s,o)=>s+o.items.filter(i=>i.brand===b).reduce((a,i)=>a+i.q*i.h,0),0),bcol(b)]);
-  const top=S.customers.map(c=>[c.nama,omzetOf(o=>o.cust===c.id)]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,6);
-  const recent=S.payments.slice().sort((a,b)=>b.tgl.localeCompare(a.tgl)).slice(0,8);
-  return `<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">${stat('Omzet bulan ini (DPP)',rpk(omzet),mthID())}${stat('PPN keluaran bulan ini',rpk(ppnBulan),S.settings.ppn+'% dari DPP','blue')}${stat('Kas masuk bulan ini',rpk(masuk),'terverifikasi','ok')}${stat('Piutang berjalan',rpk(piutang),'','bad')}</div>
+  return `<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">${stat('Omzet bulan ini (DPP)',rpk(now.omzet),mthID())}${stat('PPN keluaran bulan ini',rpk(d.ppn_month),S.settings.ppn+'% dari DPP','blue')}${stat('Kas masuk bulan ini',rpk(now.kas),'terverifikasi','ok')}${stat('Piutang berjalan',rpk(d.piutang),'','bad')}</div>
   <div class="grid lg:grid-cols-2 gap-4 mb-4">${panel('Tren omzet DPP (6 bulan)',vbars(omzetM,'#D92E35'))}${panel('Tren kas masuk (6 bulan)',vbars(kasM,'#2F9E6B'))}</div>
-  <div class="grid lg:grid-cols-2 gap-4 mb-4">${panel('Omzet per brand (kumulatif)',hbars(brandM))}${panel('Penerimaan per metode',donut(Object.keys(byMet).map(m=>({l:m[0].toUpperCase()+m.slice(1),v:byMet[m],c:metC[m]||'#62656E'}))))}</div>
-  <div class="grid lg:grid-cols-2 gap-4">${panel('Pelanggan penyumbang omzet terbesar',hbars(top,'#24272E'))}${panel('Pembayaran terbaru',`<div class="text-sm">${recent.map(p=>`<div class="flex justify-between py-2 border-b border-line last:border-0 gap-2"><div><div class="font-medium">${esc(cust(p.cust).nama)}</div><div class="text-[11px] text-slate">${dID(p.tgl)} · ${p.metode}${p.status!=='verified'?' (belum diverifikasi)':''}</div></div><div class="tabular font-semibold ${p.status!=='verified'?'text-slate':'text-ok'}">${rp(p.jumlah)}</div></div>`).join('')}</div>`)}</div>
+  <div class="grid lg:grid-cols-2 gap-4 mb-4">${panel('Omzet per brand (kumulatif)',hbars(d.brands.map(b=>[b.brand,b.total,bcol(b.brand)])))}${panel('Penerimaan per metode',donut(d.methods.map(m=>({l:m.metode[0].toUpperCase()+m.metode.slice(1),v:m.total,c:metC[m.metode]||'#62656E'}))))}</div>
+  <div class="grid lg:grid-cols-2 gap-4">${panel('Pelanggan penyumbang omzet terbesar',hbars(d.top_customers.map(c=>[c.nama,c.total]),'#24272E'))}${panel('Pembayaran terbaru',`<div class="text-sm">${d.recent_payments.map(p=>`<div class="flex justify-between py-2 border-b border-line last:border-0 gap-2"><div><div class="font-medium">${esc(p.cust_nama||'-')}</div><div class="text-[11px] text-slate">${dID(p.tgl)} · ${esc(p.metode)}${p.status!=='verified'?' (belum diverifikasi)':''}</div></div><div class="tabular font-semibold ${p.status!=='verified'?'text-slate':'text-ok'}">${rp(p.jumlah)}</div></div>`).join('')}</div>`)}</div>
   <p class="text-xs text-slate mt-3">Omzet dihitung dari DPP (sebelum PPN) order yang sudah dikirim/selesai. Kas masuk hanya pembayaran yang sudah diverifikasi admin/owner.</p>`;}
 
 /* ===== TARGET & BONUS ===== */
@@ -684,7 +717,7 @@ function setUmum(){const s=S.settings;return `<div class="grid lg:grid-cols-2 ga
 function setHarga(){const all=['owner','admin','sales'];return `<div class="grid lg:grid-cols-3 gap-4"><div class="lg:col-span-2">${panel('Grup harga — diskon standar dari pricelist (%)',`<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-xs text-slate border-b border-line"><th class="text-left py-2">Grup</th>${['Hisense','Philips','Siemens'].map(b=>`<th class="text-right py-2">${b}</th>`).join('')}</tr></thead><tbody>${S.settings.grup.map(g=>`<tr class="border-b border-line"><td class="py-2 font-medium">${esc(g.nama)}<div class="text-[11px] text-slate">${S.customers.filter(c=>c.grup===g.id).length} pelanggan</div></td>${['Hisense','Philips','Siemens'].map(b=>`<td class="py-2 text-right"><input data-gd="${g.id}|${b}" type="number" step="0.5" value="${g.disc[b]||0}" class="w-20 text-right rounded-lg border border-line bg-cream px-2 py-1 text-sm"></td>`).join('')}</tr>`).join('')}</tbody></table></div><button data-act="set-grup" class="mt-3 bg-navy text-white font-semibold py-2 px-4 rounded-lg text-sm">Simpan diskon</button><p class="text-xs text-slate mt-2">Harga jual otomatis = pricelist × (1 − diskon grup). Diskon di atas angka ini → wajib approval Owner.</p>`)}</div>
   ${panel('Siapa boleh ubah harga',`<p class="text-sm text-slate mb-3">Peran yang boleh ubah pricelist & mengetik harga net langsung tanpa approval.</p><div class="space-y-2">${all.map(r=>`<label class="flex items-center gap-2 text-sm"><input type="checkbox" data-act="prole-toggle:${r}" ${S.settings.priceRoles.includes(r)?'checked':''} class="w-4 h-4"> ${ROLES[r].t}</label>`).join('')}</div>`)}</div>`;}
 function setTim(){return `${sTitle('Tim & Peran')}<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-4">${Object.entries(ROLES).map(([k,r])=>`<div class="bg-paper border border-line rounded-xl p-3 flex gap-3"><div class="w-8 h-8 rounded-full ${r.c} shrink-0"></div><div><div class="font-semibold text-sm">${r.t} <span class="text-xs text-slate">(${S.users.filter(u=>u.role===k).length})</span></div><div class="text-xs text-slate">${r.d}</div></div></div>`).join('')}</div>
-  ${table(['Nama','Username','Peran',''],S.users.map(u=>`<tr class="border-b border-line last:border-0">${td(esc(u.nama),'font-medium')}${td(esc(u.user),'font-mono text-xs')}${td(ROLES[u.role].t)}${td(`<div class="flex gap-1 justify-end"></div>`,'text-right')}</tr>`).join(''))}<p class="text-xs text-slate mt-2">Password demo semua akun: wic123.</p>`;}
+  ${table(['Nama','Username','Peran',''],S.users.map(u=>`<tr class="border-b border-line last:border-0">${td(esc(u.nama),'font-medium')}${td(esc(u.user),'font-mono text-xs')}${td(ROLES[u.role].t)}${td(`<div class="flex gap-1 justify-end"></div>`,'text-right')}</tr>`).join(''))}`;}
 function setMobil(){return `${sTitle('Armada',btn('+ Tambah Mobil','veh-new',BP))}<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">${S.vehicles.map(v=>`<div class="bg-paper border border-line rounded-xl p-4"><div class="flex justify-between items-start"><div><div class="font-semibold font-mono">${esc(v.plat)}</div><div class="text-xs text-slate">${esc(v.jenis)} · ${esc(v.kapasitas||'-')}</div></div><span class="text-xs px-2 py-0.5 rounded ${v.status==='tersedia'?'bg-ok/15 text-ok':'bg-warn/15 text-warn'}">${v.status}</span></div><div class="flex gap-2 mt-3">${sbtn('Edit','veh-edit:'+v.id)}${sbtn(v.status==='tersedia'?'Set dipakai':'Set tersedia','veh-toggle:'+v.id)}${sbtn('Hapus','veh-del:'+v.id,'text-bad border border-bad/30')}</div></div>`).join('')}</div>`;}
 function setTarget(){return `${sTitle('Target Sales Bulanan')}${table(['Sales','>Target omzet (DPP)','>Target tagihan',''],S.users.filter(u=>u.role==='sales').map(u=>{const t=S.targets.find(x=>x.sales===u.id)||{omzet:0,tagihan:0};return `<tr class="border-b border-line last:border-0">${td(esc(u.nama),'font-medium')}${td(rp(t.omzet),'text-right tabular')}${td(rp(t.tagihan),'text-right tabular')}${td(sbtn('Edit','target-edit:'+u.id),'text-right')}</tr>`;}).join(''))}`;}
 function setLain(){const chips=(arr,del,fmt=x=>x)=>arr.map(t=>`<span class="bg-cream border border-line rounded-lg px-3 py-1.5 text-sm flex items-center gap-2">${esc(fmt(t))}<button data-act="${del}:${encodeURIComponent(t)}" class="text-bad text-xs">✕</button></span>`).join('');

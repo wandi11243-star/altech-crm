@@ -63,6 +63,7 @@ class DatabaseSeeder extends Seeder
                 CrmOrder::replaceOrders($orders);
                 CrmInvoice::replaceAll($invoices);
                 CrmPayment::replaceAll($payments);
+                CrmInvoice::recalculate();
             }
             $row = DB::table('crm_demo_states')->lockForUpdate()->find(1);
             $state = json_decode($row->payload, true, flags: JSON_THROW_ON_ERROR);

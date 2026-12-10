@@ -5,6 +5,7 @@ use App\Http\Controllers\CrmDemoController;
 use App\Http\Controllers\CustomerPageController;
 use App\Http\Controllers\FinancePageController;
 use App\Http\Controllers\OrderPageController;
+use App\Http\Controllers\ReportController;
 use Illuminate\Support\Facades\Route;
 
 if (app()->environment('local', 'testing')) {
@@ -13,6 +14,8 @@ if (app()->environment('local', 'testing')) {
     Route::get('/demo/orders', OrderPageController::class);
     Route::get('/demo/invoices', [FinancePageController::class, 'invoices']);
     Route::get('/demo/payments', [FinancePageController::class, 'payments']);
+    Route::get('/demo/dashboard', [ReportController::class, 'dashboard']);
+    Route::get('/demo/reports/finance', [ReportController::class, 'finance']);
     Route::get('/demo/catalog', CatalogPageController::class);
     Route::get('/demo/catalog/lookup', [CatalogPageController::class, 'lookup']);
     Route::get('/demo', [CrmDemoController::class, 'load']);

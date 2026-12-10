@@ -137,6 +137,65 @@ class CrmDemoTest extends TestCase
         $this->assertDatabaseCount('crm_payments', 23);
     }
 
+    public function test_summary_reports_match_the_records_and_respect_roles(): void
+    {
+        $this->seed();
+        $this->getJson('/demo/dashboard')->assertForbidden();
+        $this->getJson('/demo/reports/finance')->assertForbidden();
+
+        $this->postJson('/demo/login', ['username' => 'owner1', 'password' => 'AltechDemo123!'])->assertNoContent();
+        $state = $this->getJson('/demo')->json('state');
+        $orders = collect($state['orders']);
+        $payments = collect($state['payments']);
+        $shipped = $orders->whereIn('status', ['dikirim', 'selesai']);
+        $subtotal = fn (array $order) => collect($order['items'])->sum(fn ($item) => $item['q'] * $item['h']);
+        $thisMonth = fn (array $record) => str_starts_with($record['tgl'], now()->format('Y-m'));
+        $omzet = $shipped->filter($thisMonth)->sum($subtotal);
+        $unpaid = collect($state['invoices'])->sum(fn ($invoice) => max(0, $invoice['jumlah']
+            - $payments->where('status', 'verified')->where('inv', $invoice['id'])->sum('jumlah')));
+
+        $this->getJson('/demo/dashboard')->assertOk()
+            ->assertJsonPath('omzet_month', $omzet)
+            ->assertJsonPath('piutang.sum', $unpaid)
+            ->assertJsonPath('orders_baru', $orders->where('status', 'baru')->count())
+            ->assertJsonPath('payments_pending', $payments->where('status', 'pending')->count())
+            ->assertJsonCount(8, 'recent_orders');
+        $this->getJson('/demo/reports/finance')->assertOk()
+            ->assertJsonCount(6, 'months')
+            ->assertJsonPath('months.5.omzet', $omzet)
+            ->assertJsonPath('piutang', $unpaid)
+            ->assertJsonPath('brands.0.total', $shipped->flatMap(fn ($o) => $o['items'])->where('brand', 'Hisense')->sum(fn ($i) => $i['q'] * $i['h']));
+
+        $this->postJson('/demo/logout')->assertNoContent();
+        $this->postJson('/demo/login', ['username' => 'ricky', 'password' => 'AltechDemo123!'])->assertNoContent();
+        $mine = $this->getJson('/demo/dashboard')->assertOk()
+            ->assertJsonPath('omzet_month', $shipped->where('sales', 'u-rudi')->filter($thisMonth)->sum($subtotal))
+            ->assertJsonMissingPath('brands')
+            ->assertJsonMissingPath('payments_pending');
+        foreach ($mine->json('recent_orders') as $order) {
+            $this->assertSame('u-rudi', $order['sales']);
+        }
+        $this->getJson('/demo/reports/finance')->assertForbidden();
+    }
+
+    public function test_saving_a_payment_updates_the_invoice_balance(): void
+    {
+        $this->seed();
+        $this->postJson('/demo/login', ['username' => 'owner1', 'password' => 'AltechDemo123!'])->assertNoContent();
+        $data = $this->getJson('/demo')->json();
+        $invoice = collect($data['state']['invoices'])->firstWhere('sisa', '>', 0);
+        $payments = $data['state']['payments'];
+        $payments[] = ['id' => 'p-test', 'cust' => $invoice['cust'], 'inv' => $invoice['id'], 'tgl' => now()->toDateString(),
+            'jumlah' => $invoice['sisa'], 'metode' => 'transfer', 'diterima' => 'u-rudi', 'status' => 'verified'];
+
+        $state = $data['state'];
+        unset($state['products'], $state['customers'], $state['orders'], $state['invoices']);
+        $state['payments'] = $payments;
+        $this->putJson('/demo', ['version' => $data['version'], 'state' => $state])->assertOk();
+
+        $this->assertDatabaseHas('crm_invoices', ['id' => $invoice['id'], 'sisa' => 0, 'status' => 'lunas']);
+    }
+
     public function test_demo_changes_persist_across_roles_and_reject_stale_writes(): void
     {
         $this->seed();

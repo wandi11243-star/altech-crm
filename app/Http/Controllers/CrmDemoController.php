@@ -176,6 +176,9 @@ class CrmDemoController extends Controller
             if ($payments !== null) {
                 CrmPayment::replaceAll($payments);
             }
+            if ($invoices !== null || $payments !== null) {
+                CrmInvoice::recalculate();
+            }
         });
 
         return response()->json(['version' => $data['version'] + 1]);

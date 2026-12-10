@@ -19,6 +19,23 @@ class CrmInvoice extends CrmRecord
         return $record;
     }
 
+    /** Sisa dan status selalu diturunkan dari pembayaran yang sudah diverifikasi. */
+    public static function recalculate(): void
+    {
+        $paid = CrmPayment::query()->where('status', 'verified')->whereNotNull('inv')
+            ->groupBy('inv')->selectRaw('inv, SUM(jumlah) AS total')->toBase()->pluck('total', 'inv');
+
+        foreach (static::query()->get(['id', 'jumlah', 'sisa', 'status']) as $invoice) {
+            $amount = (int) $paid->get($invoice->id, 0);
+            $sisa = max(0, (int) $invoice->jumlah - $amount);
+            $status = $sisa === 0 ? 'lunas' : ($amount > 0 ? 'sebagian' : 'belum');
+
+            if ((int) $invoice->sisa !== $sisa || $invoice->status !== $status) {
+                static::query()->whereKey($invoice->id)->update(['sisa' => $sisa, 'status' => $status]);
+            }
+        }
+    }
+
     public static function normalizeRow(array $row): array
     {
         $row['jumlah'] ??= 0;
