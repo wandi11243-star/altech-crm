@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\CrmCustomer;
+use App\Models\CrmOrder;
 use App\Models\CrmProduct;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -28,6 +29,7 @@ class CrmDemoController extends Controller
             $state['products'] = CrmProduct::query()->orderBy('position')->get(CrmProduct::FIELDS)->toArray();
 
             $state['customers'] = CrmCustomer::snapshot();
+            $state['orders'] = CrmOrder::snapshot();
 
             return [$row, $state];
         });
@@ -86,6 +88,22 @@ class CrmDemoController extends Controller
             'state.customers.*.grup' => ['nullable', 'string', 'max:255'],
             'state.customers.*.limit' => ['nullable', 'integer', 'min:0'],
             'state.customers.*.top' => ['nullable', 'integer', 'between:0,2147483647'],
+            'state.orders' => ['sometimes', 'array', 'list'],
+            'state.orders.*.id' => ['required', 'string', 'max:64', 'distinct:ignore_case'],
+            'state.orders.*.no' => ['required', 'string', 'max:64', 'distinct:ignore_case'],
+            'state.orders.*.cust' => ['required', 'string', 'max:64'],
+            'state.orders.*.sales' => ['nullable', 'string', 'max:64'],
+            'state.orders.*.tgl' => ['required', 'date_format:Y-m-d'],
+            'state.orders.*.status' => ['required', 'in:baru,disetujui,surat_jalan,dikirim,selesai'],
+            'state.orders.*.bayar' => ['nullable', 'string', 'max:32'],
+            'state.orders.*.proyek' => ['nullable', 'string', 'max:255'],
+            'state.orders.*.ppnRate' => ['nullable', 'integer', 'between:0,100'],
+            'state.orders.*.items' => ['required', 'array', 'list'],
+            'state.orders.*.items.*.sku' => ['nullable', 'string', 'max:150'],
+            'state.orders.*.items.*.q' => ['required', 'integer', 'between:0,2147483647'],
+            'state.orders.*.items.*.list' => ['nullable', 'integer', 'min:0'],
+            'state.orders.*.items.*.d' => ['nullable', 'numeric', 'between:0,100'],
+            'state.orders.*.items.*.h' => ['required', 'integer', 'min:0'],
             'state.products' => ['sometimes', 'array', 'list'],
             'state.products.*.id' => ['required', 'string', 'max:64', 'distinct:ignore_case'],
             'state.products.*.sku' => ['required', 'string', 'max:150', 'distinct:ignore_case'],
@@ -102,12 +120,13 @@ class CrmDemoController extends Controller
         $state = $request->input('state');
         $products = $state['products'] ?? null;
         $customers = $state['customers'] ?? null;
-        unset($state['products'], $state['customers']);
+        $orders = $state['orders'] ?? null;
+        unset($state['products'], $state['customers'], $state['orders']);
         $state['me'] = null;
         $state['users'] = DB::table('users')->whereNotNull('crm_id')
             ->get(['crm_id as id', 'username as user', 'name as nama', 'role'])->all();
 
-        DB::transaction(function () use ($data, $state, $products, $customers) {
+        DB::transaction(function () use ($data, $state, $products, $customers, $orders) {
             $updated = DB::table('crm_demo_states')
                 ->where('id', 1)
                 ->where('version', $data['version'])
@@ -122,6 +141,9 @@ class CrmDemoController extends Controller
             }
             if ($customers !== null) {
                 CrmCustomer::replaceCustomers($customers);
+            }
+            if ($orders !== null) {
+                CrmOrder::replaceOrders($orders);
             }
         });
 

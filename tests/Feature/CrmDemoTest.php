@@ -78,6 +78,33 @@ class CrmDemoTest extends TestCase
             ->assertJsonPath('data.0.nama', 'CV Mega Teknik Kepri');
     }
 
+    public function test_order_page_is_scoped_filtered_and_paginated(): void
+    {
+        $this->seed();
+        $this->getJson('/demo/orders')->assertForbidden();
+        $this->postJson('/demo/login', ['username' => 'ricky', 'password' => 'AltechDemo123!'])->assertNoContent();
+
+        $own = $this->getJson('/demo/orders')->assertOk()
+            ->assertJsonPath('per_page', 20)
+            ->assertJsonMissingPath('data.0.alamat')
+            ->assertJsonMissingPath('data.0.penerima');
+        foreach ($own->json('data') as $order) {
+            $this->assertSame('u-rudi', $order['sales']);
+            $this->assertNotEmpty($order['items']);
+        }
+        $this->assertLessThan(31, $own->json('total'));
+
+        $this->postJson('/demo/logout')->assertNoContent();
+        $this->postJson('/demo/login', ['username' => 'owner1', 'password' => 'AltechDemo123!'])->assertNoContent();
+        $this->getJson('/demo/orders')->assertOk()->assertJsonPath('total', 31)->assertJsonCount(20, 'data');
+        $this->getJson('/demo/orders?page=2')->assertOk()->assertJsonCount(11, 'data');
+        $baru = $this->getJson('/demo/orders?status=baru')->assertOk();
+        foreach ($baru->json('data') as $order) {
+            $this->assertSame('baru', $order['status']);
+        }
+        $this->getJson('/demo/orders?status=bogus')->assertUnprocessable();
+    }
+
     public function test_demo_changes_persist_across_roles_and_reject_stale_writes(): void
     {
         $this->seed();

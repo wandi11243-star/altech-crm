@@ -269,7 +269,7 @@ async function loadCustomers(page) {
     if (!cards || !pager) return;
     const request = ++customerRequest;
     pager.setAttribute('aria-busy', 'true');
-    pager.textContent = 'Memuat pelanggan?';
+    pager.textContent = 'Memuat pelanggan...';
 
     try {
         await saves;
@@ -318,14 +318,49 @@ function mPenawaran(role){let list=S.quotes.slice().sort((a,b)=>b.tgl.localeComp
 
 /* ===== PENJUALAN ===== */
 let soFilter='semua';
-function mPenjualan(role){let list=S.orders.slice().sort((a,b)=>b.tgl.localeCompare(a.tgl)||b.no.localeCompare(a.no));if(role==='sales')list=list.filter(o=>o.sales===S.me.id);
+let orderRequest = 0;
+
+async function loadOrders(page) {
+    const box = $('#orderRows');
+    const pager = $('#orderPager');
+    if (!box || !pager) return;
+    const request = ++orderRequest;
+    pager.setAttribute('aria-busy', 'true');
+    pager.textContent = 'Memuat order...';
+
+    try {
+        await saves;
+        if (request !== orderRequest || !box.isConnected) return;
+        const data = await demoRequest('/demo/orders?' + new URLSearchParams({status: soFilter, page}));
+        if (request !== orderRequest || !box.isConnected) return;
+        if (page > data.last_page) return loadOrders(data.last_page);
+
+        box.innerHTML = orderRows(data.data, S.me.role);
+        pager.innerHTML = paginationControls(page, data.last_page, data.total, data.from, data.to);
+        pager.onclick = event => {
+            const button = event.target.closest('button[data-page]');
+            if (button && !button.disabled) loadOrders(Number(button.dataset.page));
+        };
+        bindActions();
+    } catch (error) {
+        if (request === orderRequest && box.isConnected) pager.textContent = error.message;
+    } finally {
+        if (request === orderRequest && box.isConnected) pager.removeAttribute('aria-busy');
+    }
+}
+
+function orderRows(list,role){return list.map(o=>{const brands=[...new Set(o.items.map(i=>i.brand))];return `<tr class="border-b border-line last:border-0 hover:bg-cream">${td(`<div class="font-mono text-xs">${o.no}</div><div class="text-[11px] text-slate">${dShort(o.tgl)}</div>`)}${td(`<div class="font-medium">${esc(cust(o.cust).nama)}</div>${o.proyek?`<div class="text-[11px] text-slate">${esc(o.proyek)}</div>`:''}`)}${td(uName(o.sales),'text-slate')}${td(`<div class="flex flex-col">${brands.map(bchip).join('')}</div>`)}${td(`<span class="text-[11px] uppercase font-semibold ${o.bayar==='kredit'?'text-warn':'text-ok'}">${o.bayar}</span>`)}${td(rp(oTotal(o)),'text-right tabular')}${td(badge(o.status))}
+    ${td(`<div class="flex gap-1 justify-end">${sbtn('Lihat','order-view:'+o.id)}${o.status==='baru'&&role==='owner'?sbtn('Setujui','order-approve:'+o.id,'bg-ok text-white'):''}${o.status==='disetujui'&&['admin','owner'].includes(role)?sbtn('Buat SJ','sj-create:'+o.id,'bg-navy text-white'):''}</div>`,'text-right')}</tr>`;}).join('');}
+
+function mPenjualan(role){
+  window.__after=()=>loadOrders(1);
   const F=[['semua','Semua'],['baru','Perlu approval'],['disetujui','Disetujui'],['surat_jalan','Surat jalan'],['dikirim','Dikirim'],['selesai','Selesai']];
-  if(soFilter!=='semua')list=list.filter(o=>o.status===soFilter);
   const newBtn=['sales','admin','owner'].includes(role)?btn('+ Sales Order Baru','order-new',BP):'';
   return `${sTitle('Sales Order',newBtn)}<div class="flex gap-1.5 mb-3 flex-wrap">${F.map(f=>`<button data-act="sofilter:${f[0]}" class="text-xs font-semibold rounded-full px-3 py-1 border ${soFilter===f[0]?'bg-navy text-white border-navy':'bg-paper border-line text-slate'}">${f[1]}</button>`).join('')}</div>
-  ${table(['No / Tgl','Pelanggan','Sales','Brand','Bayar','>Total (+PPN)','Status',''],list.map(o=>{const brands=[...new Set(o.items.map(i=>i.brand))];return `<tr class="border-b border-line last:border-0 hover:bg-cream">${td(`<div class="font-mono text-xs">${o.no}</div><div class="text-[11px] text-slate">${dShort(o.tgl)}</div>`)}${td(`<div class="font-medium">${esc(cust(o.cust).nama)}</div>${o.proyek?`<div class="text-[11px] text-slate">${esc(o.proyek)}</div>`:''}`)}${td(uName(o.sales),'text-slate')}${td(`<div class="flex flex-col">${brands.map(bchip).join('')}</div>`)}${td(`<span class="text-[11px] uppercase font-semibold ${o.bayar==='kredit'?'text-warn':'text-ok'}">${o.bayar}</span>`)}${td(rp(oTotal(o)),'text-right tabular')}${td(badge(o.status))}
-    ${td(`<div class="flex gap-1 justify-end">${sbtn('Lihat','order-view:'+o.id)}${o.status==='baru'&&role==='owner'?sbtn('Setujui','order-approve:'+o.id,'bg-ok text-white'):''}${o.status==='disetujui'&&['admin','owner'].includes(role)?sbtn('Buat SJ','sj-create:'+o.id,'bg-navy text-white'):''}</div>`,'text-right')}</tr>`;}).join(''),'Tidak ada order.')}
+  ${card(`<div class="overflow-x-auto"><table class="w-full text-sm">${TH(['No / Tgl','Pelanggan','Sales','Brand','Bayar','>Total (+PPN)','Status',''])}<tbody id="orderRows"><tr><td colspan="8" class="px-4 py-8 text-center text-slate">Memuat order...</td></tr></tbody></table></div>`)}
+  <nav id="orderPager" aria-label="Halaman order" class="flex flex-wrap items-center justify-between gap-2 border border-line rounded-lg bg-paper mt-3 px-3 py-2 text-sm text-slate"></nav>
   <p class="text-xs text-slate mt-3">Harga otomatis = pricelist − diskon standar grup pelanggan. Diskon tambahan, lewat limit, atau ada piutang telat → butuh approval Owner. Order cash/transfer di muka langsung disetujui.</p>`;}
+
 
 /* ===== KATALOG ===== */
 let katF={q:'',brand:'',kat:'',jenis:''};
@@ -1320,6 +1355,7 @@ function fakeFoto(label,cb){modal(label,`<div class="border-2 border-dashed bord
 let version = 0;
 let savedProducts;
 let savedCustomers;
+let savedOrders;
 let saves = Promise.resolve();
 let saveFailed = false;
 
@@ -1348,6 +1384,7 @@ async function load() {
     version = result.version || 0;
     savedProducts = JSON.stringify(S.products);
     savedCustomers = JSON.stringify(S.customers);
+    savedOrders = JSON.stringify(S.orders);
 
     if (S.me) {
         recalcInvoices();
@@ -1376,10 +1413,11 @@ async function doLogin() {
 
 function save() {
     catalogBuffer = null;
-    const {products, customers, ...state} = S;
+    const {products, customers, orders, ...state} = S;
     const snapshot = JSON.stringify({...state, me: null});
     const productSnapshot = JSON.stringify(products);
     const customerSnapshot = JSON.stringify(customers);
+    const orderSnapshot = JSON.stringify(orders);
     saves = saves.then(async () => {
         if (saveFailed) return;
 
@@ -1387,6 +1425,7 @@ function save() {
             const state = JSON.parse(snapshot);
             if (productSnapshot !== savedProducts) state.products = JSON.parse(productSnapshot);
             if (customerSnapshot !== savedCustomers) state.customers = JSON.parse(customerSnapshot);
+            if (orderSnapshot !== savedOrders) state.orders = JSON.parse(orderSnapshot);
             const result = await demoRequest('/demo', {
                 method: 'PUT',
                 body: JSON.stringify({version, state}),
@@ -1394,6 +1433,7 @@ function save() {
             version = result.version;
             savedProducts = productSnapshot;
             savedCustomers = customerSnapshot;
+            savedOrders = orderSnapshot;
         } catch (error) {
             saveFailed = true;
             toast('Perubahan belum tersimpan. ' + error.message, 'bad');

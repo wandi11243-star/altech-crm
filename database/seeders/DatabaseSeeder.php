@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\CrmCustomer;
+use App\Models\CrmOrder;
 use App\Models\CrmProduct;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -19,9 +20,10 @@ class DatabaseSeeder extends Seeder
         $data = json_decode(file_get_contents(__DIR__.'/demo.json'), true, flags: JSON_THROW_ON_ERROR);
         $products = $data['products'];
         $customers = $data['customers'];
-        unset($data['products'], $data['customers']);
+        $orders = $data['orders'];
+        unset($data['products'], $data['customers'], $data['orders']);
 
-        DB::transaction(function () use ($data, $products, $customers) {
+        DB::transaction(function () use ($data, $products, $customers, $orders) {
             foreach ($data['users'] as $account) {
                 $query = DB::table('users')->where('crm_id', $account['id']);
                 if ($query->exists()) {
@@ -54,6 +56,7 @@ class DatabaseSeeder extends Seeder
             if ($created) {
                 CrmProduct::replaceCatalog($products);
                 CrmCustomer::replaceCustomers($customers);
+                CrmOrder::replaceOrders($orders);
             }
             $row = DB::table('crm_demo_states')->lockForUpdate()->find(1);
             $state = json_decode($row->payload, true, flags: JSON_THROW_ON_ERROR);
