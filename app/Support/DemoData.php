@@ -19,10 +19,13 @@ class DemoData
     public const DEMO_PASSWORD = 'AltechDemo123!';
 
     /** Alasan kata sandi ditolak untuk server, atau null bila boleh dipakai. */
-    public static function passwordProblem(string $password): ?string
+    public static function passwordProblem(string $password, ?string $username = null, int $min = 12): ?string
     {
-        if (strlen($password) < 12) {
-            return 'Kata sandi minimal 12 karakter.';
+        if (strlen($password) < $min) {
+            return "Kata sandi minimal {$min} karakter.";
+        }
+        if ($username !== null && strcasecmp($password, $username) === 0) {
+            return 'Kata sandi tidak boleh sama dengan username.';
         }
         if (strcasecmp($password, self::DEMO_PASSWORD) === 0) {
             return 'Kata sandi demo (tertulis di kode) tidak boleh dipakai. Pilih kata sandi lain.';

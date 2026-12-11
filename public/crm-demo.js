@@ -200,6 +200,8 @@ function render(){
   const role=S.me.role,items=NAV.filter(n=>can(n.k));
   if(!items.find(n=>n.k===route))route=items[0].k;
   const mini=navMini;
+  const NAV_SCROLLERS=['aside nav','#drawer [role="dialog"]'];
+  const scrolls=NAV_SCROLLERS.map(q=>document.querySelector(q)?.scrollTop||0);
   $('#app').innerHTML=`<div class="flex min-h-screen">
     <aside class="hidden md:flex flex-col ${mini?'w-[4.5rem]':'w-64'} bg-deep grid-bg text-white shrink-0 sticky top-0 h-screen transition-[width] duration-200">
       <button data-home type="button" title="Kembali ke Dashboard" class="${mini?'px-3 justify-center':'px-4'} py-4 border-b border-white/10 flex items-center gap-2.5 text-left hover:bg-white/5">${LOGOIMG(mini?'h-9 p-1':'h-10 p-1')}${mini?'':'<div class="leading-tight min-w-0"><div class="font-display font-extrabold text-sm">ALTECH CRM</div><div class="text-[10.5px] text-sky/70 whitespace-nowrap">Hisense · Philips · Siemens</div></div>'}</button>
@@ -212,6 +214,7 @@ function render(){
           <h1 class="font-display font-bold text-ink text-base sm:text-lg truncate">${items.find(n=>n.k===route).t}</h1></div>
         <div class="flex items-center gap-2 shrink-0"><div class="text-right hidden sm:block leading-tight"><div class="font-semibold text-ink text-sm">${esc(S.me.nama)}</div><div class="text-[11px] text-slate">${ROLES[role].t}</div></div>
           <div class="w-9 h-9 rounded-full ${ROLES[role].c} text-white grid place-items-center font-display font-bold text-sm" title="${esc(S.me.nama)} · ${ROLES[role].t}">${esc(S.me.nama[0])}</div>
+          <button data-call="pwSelf" class="text-xs text-slate hover:text-ink border border-line rounded-lg px-3 py-2">Ganti password</button>
           <button data-call="logout" class="text-xs text-slate hover:text-bad border border-line rounded-lg px-3 py-2">Keluar</button></div>
       </header>
       <main id="main" class="px-4 pt-4 pb-28 sm:px-6 sm:pt-6 md:pb-8 flex-1 max-w-[1400px] w-full"></main>
@@ -221,6 +224,7 @@ function render(){
     <div role="dialog" aria-label="Semua menu" class="absolute inset-x-0 bottom-0 max-h-[85vh] rounded-t-2xl bg-deep text-white overflow-y-auto no-scrollbar pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
       <div class="sticky top-0 bg-deep flex items-center justify-between px-5 pt-3 pb-2 border-b border-white/10 gap-3"><span class="font-display font-bold">Semua menu</span><button data-call="drawerClose" aria-label="Tutup" class="w-11 h-11 -mr-3 grid place-items-center text-white/70 text-xl">✕</button></div>
       ${navHTML(items,true)}</div></div>`;
+  NAV_SCROLLERS.forEach((q,i)=>{const el=document.querySelector(q);if(el)el.scrollTop=scrolls[i];});
   $$('[data-nav]').forEach(button=>button.onclick=()=>navigateTo(button));
   $$('[data-home]').forEach(b=>b.onclick=()=>navigateTo({dataset:{nav:'dash'},textContent:'Dashboard'}));
   renderModule();
@@ -265,6 +269,8 @@ function saveLost(id){const q=quoteById(id);q.status='kalah';q.alasan=$('#l-alas
 function saveClaimUpd(id){const k=S.claims.find(x=>x.id===id);k.status=$('#ku-st').value;k.hasil=$('#ku-h').value;reR('Klaim diperbarui');}
 function csvCopy(){const box=$('#csv-out');box.select();navigator.clipboard.writeText(box.value).then(()=>toast('Disalin'),()=>toast('Salin manual dengan Ctrl+C','warn'));}
 const CALLS={
+  pwSelf:()=>pwForm(null),
+  pwUser:el=>pwForm(el.dataset.arg),
   close:()=>closeModal(),
   pick:el=>document.getElementById(el.dataset.arg).click(),
   ffSave:()=>window.__ffcb&&window.__ffcb(),
@@ -922,7 +928,36 @@ function setUmum(){const s=S.settings;return `<div class="grid lg:grid-cols-2 ga
 function setHarga(){const all=['owner','admin','sales'];return `<div class="grid lg:grid-cols-3 gap-4"><div class="lg:col-span-2">${panel('Grup harga — diskon standar dari pricelist (%)',`<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-xs text-slate border-b border-line"><th class="text-left py-2">Grup</th>${['Hisense','Philips','Siemens'].map(b=>`<th class="text-right py-2">${b}</th>`).join('')}</tr></thead><tbody>${S.settings.grup.map(g=>`<tr class="border-b border-line"><td class="py-2 font-medium">${esc(g.nama)}<div class="text-[11px] text-slate">${S.customers.filter(c=>c.grup===g.id).length} pelanggan</div></td>${['Hisense','Philips','Siemens'].map(b=>`<td class="py-2 text-right"><input data-gd="${g.id}|${b}" type="number" step="0.5" value="${g.disc[b]||0}" class="w-20 text-right rounded-lg border border-line bg-cream px-2 py-1 text-sm"></td>`).join('')}</tr>`).join('')}</tbody></table></div><button data-act="set-grup" class="mt-3 bg-navy text-white font-semibold py-2 px-4 rounded-lg text-sm">Simpan diskon</button><p class="text-xs text-slate mt-2">Harga jual otomatis = pricelist × (1 − diskon grup). Diskon di atas angka ini → wajib approval Owner.</p>`)}</div>
   ${panel('Siapa boleh ubah harga',`<p class="text-sm text-slate mb-3">Peran yang boleh ubah pricelist & mengetik harga net langsung tanpa approval.</p><div class="space-y-2">${all.map(r=>`<label class="flex items-center gap-2 text-sm"><input type="checkbox" data-act="prole-toggle:${r}" ${S.settings.priceRoles.includes(r)?'checked':''} class="w-4 h-4"> ${ROLES[r].t}</label>`).join('')}</div>`)}</div>`;}
 function setTim(){return `${sTitle('Tim & Peran')}<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-4">${Object.entries(ROLES).map(([k,r])=>`<div class="bg-paper border border-line rounded-xl p-3 flex gap-3"><div class="w-8 h-8 rounded-full ${r.c} shrink-0"></div><div><div class="font-semibold text-sm">${r.t} <span class="text-xs text-slate">(${S.users.filter(u=>u.role===k).length})</span></div><div class="text-xs text-slate">${r.d}</div></div></div>`).join('')}</div>
-  ${table(['Nama','Username','Peran',''],S.users.map(u=>`<tr class="border-b border-line last:border-0">${td(esc(u.nama),'font-medium')}${td(esc(u.user),'font-mono text-xs')}${td(ROLES[u.role].t)}${td(`<div class="flex gap-1 justify-end"></div>`,'text-right')}</tr>`).join(''))}`;}
+  ${table(['Nama','Username','Peran',''],S.users.map(u=>`<tr class="border-b border-line last:border-0">${td(esc(u.nama),'font-medium')}${td(esc(u.user),'font-mono text-xs')}${td(ROLES[u.role].t)}${td(`<div class="flex gap-1 justify-end">${S.me.role==='owner'?`<button data-call="pwUser" data-arg="${esc(u.id)}" class="text-xs font-semibold border border-line text-ink hover:bg-cream rounded-md px-2.5 py-1 whitespace-nowrap">Ganti password</button>`:''}</div>`,'text-right')}</tr>`).join(''))}`;}
+function pwField(id,label,auto){return `<div class="mb-3"><label for="${id}" class="text-xs font-semibold text-slate block mb-1">${label}</label><input id="${id}" type="password" autocomplete="${auto}" class="w-full rounded-lg border border-line bg-cream px-3 py-2 text-sm"></div>`;}
+function pwForm(crmId){
+  const other=crmId&&crmId!==S.me.id?S.users.find(u=>u.id===crmId):null;
+  modal(other?`Ganti password ${esc(other.nama)}`:'Ganti password',`<form id="pw-form" data-for="${esc(other?other.id:'')}" novalidate>
+    ${other?`<p class="text-sm text-slate mb-3">Password baru untuk <b>${esc(other.nama)}</b> (${esc(other.user)}). Semua sesi login akun itu akan dikeluarkan.</p>`:pwField('pw-cur','Password saat ini','current-password')}
+    ${pwField('pw-new','Password baru (minimal 8 karakter)','new-password')}
+    ${pwField('pw-new2','Ulangi password baru','new-password')}
+    <label class="flex items-center gap-2 text-xs text-slate mb-3"><input id="pw-show" type="checkbox"> Tampilkan password</label>
+    <div id="pw-err" role="alert" class="text-xs text-bad min-h-[1rem] mb-2"></div>
+    <div class="flex gap-2"><button type="button" data-call="close" class="flex-1 border border-line rounded-lg py-2.5 font-semibold">Batal</button><button type="submit" class="flex-1 bg-navy text-white rounded-lg py-2.5 font-semibold">Simpan password</button></div></form>`);
+  $('#pw-show').onchange=e=>['pw-cur','pw-new','pw-new2'].forEach(i=>{const el=document.getElementById(i);if(el)el.type=e.target.checked?'text':'password';});
+  $('#pw-form').onsubmit=e=>{e.preventDefault();pwSave(e.target.querySelector('button[type=submit]')).catch(logError);};
+  (document.getElementById('pw-cur')||$('#pw-new')).focus();
+}
+async function pwSave(button){
+  const form=$('#pw-form'),err=$('#pw-err'),target=form.dataset.for;
+  const cur=document.getElementById('pw-cur'),pw=$('#pw-new').value,pw2=$('#pw-new2').value;
+  err.textContent='';
+  if(cur&&!cur.value){err.textContent='Isi password saat ini.';return;}
+  if(pw.length<8){err.textContent='Password baru minimal 8 karakter.';return;}
+  if(pw!==pw2){err.textContent='Ulangi password baru dengan sama persis.';return;}
+  button.disabled=true;
+  try{
+    const body={password:pw,password_confirmation:pw2};
+    if(!target)body.current_password=cur.value;
+    await demoRequest(target?`/demo/users/${encodeURIComponent(target)}/password`:'/demo/password',{method:'POST',body:JSON.stringify(body)});
+    closeModal();toast(target?'Password pengguna diganti':'Password Anda diganti');
+  }catch(error){err.textContent=error.message;button.disabled=false;}
+}
 function setMobil(){return `${sTitle('Armada',btn('+ Tambah Mobil','veh-new',BP))}<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">${S.vehicles.map(v=>`<div class="bg-paper border border-line rounded-xl p-4"><div class="flex justify-between items-start gap-3"><div><div class="font-semibold font-mono">${esc(v.plat)}</div><div class="text-xs text-slate">${esc(v.jenis)} · ${esc(v.kapasitas||'-')}</div></div><span class="text-xs px-2 py-0.5 rounded ${v.status==='tersedia'?'bg-ok/15 text-ok':'bg-warn/15 text-warn'}">${v.status}</span></div><div class="flex gap-2 mt-3">${sbtn('Edit','veh-edit:'+v.id)}${sbtn(v.status==='tersedia'?'Set dipakai':'Set tersedia','veh-toggle:'+v.id)}${sbtn('Hapus','veh-del:'+v.id,'text-bad border border-bad/30')}</div></div>`).join('')}</div>`;}
 function setTarget(){return `${sTitle('Target Sales Bulanan')}${table(['Sales','>Target omzet (DPP)','>Target tagihan',''],S.users.filter(u=>u.role==='sales').map(u=>{const t=S.targets.find(x=>x.sales===u.id)||{omzet:0,tagihan:0};return `<tr class="border-b border-line last:border-0">${td(esc(u.nama),'font-medium')}${td(rp(t.omzet),'text-right tabular')}${td(rp(t.tagihan),'text-right tabular')}${td(sbtn('Edit','target-edit:'+u.id),'text-right')}</tr>`;}).join(''))}`;}
 function setLain(){const chips=(arr,del,fmt=x=>x)=>arr.map(t=>`<span class="bg-cream border border-line rounded-lg px-3 py-1.5 text-sm flex items-center gap-2">${esc(fmt(t))}<button data-act="${del}:${encodeURIComponent(t)}" class="text-bad text-xs">✕</button></span>`).join('');

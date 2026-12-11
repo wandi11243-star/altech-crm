@@ -8,6 +8,7 @@ use App\Http\Controllers\CrmDemoController;
 use App\Http\Controllers\CustomerPageController;
 use App\Http\Controllers\FinancePageController;
 use App\Http\Controllers\OrderPageController;
+use App\Http\Controllers\PasswordController;
 use App\Http\Controllers\RecordsController;
 use App\Http\Controllers\ReportController;
 use Illuminate\Support\Facades\Route;
@@ -31,6 +32,8 @@ if (app()->environment('local', 'testing') || config('app.crm_enabled')) {
     Route::get('/demo/catalog/lookup', [CatalogPageController::class, 'lookup']);
     Route::get('/demo', [CrmDemoController::class, 'load']);
     Route::post('/demo/login', [CrmDemoController::class, 'login'])->middleware('throttle:10,1');
+    Route::post('/demo/password', [PasswordController::class, 'updateOwn'])->middleware('throttle:6,1');
+    Route::post('/demo/users/{crmId}/password', [PasswordController::class, 'resetUser'])->middleware('throttle:20,1');
     Route::post('/demo/logout', [CrmDemoController::class, 'logout']);
     Route::put('/demo', [CrmDemoController::class, 'save']);
 }
