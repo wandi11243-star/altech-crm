@@ -42,6 +42,11 @@ jobs:
             StrictHostKeyChecking yes
           EOF
 
+      - name: Diagnosa kunci
+        run: |
+          echo "Sidik jari kunci di GitHub:"; ssh-keygen -lf ~/.ssh/deploy_key || echo "  kunci tidak valid / berpassword"
+          ssh -v -o BatchMode=yes server true 2>&1 | grep -E "Offering|Authentications that can continue|Server accepts|Authenticated|signature|key type|no mutual|Permission" || true
+
       - name: Cek server
         run: |
           ssh server bash -s -- "$DEPLOY_PATH" "$DOCROOT" "$PHP_BIN" <<'REMOTE'
