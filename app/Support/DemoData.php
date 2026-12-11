@@ -15,6 +15,38 @@ use Illuminate\Support\Facades\Hash;
  */
 class DemoData
 {
+    /** Kata sandi akun demo lokal. Tertulis di repo, jadi tidak boleh dipakai di server. */
+    public const DEMO_PASSWORD = 'AltechDemo123!';
+
+    /** Alasan kata sandi ditolak untuk server, atau null bila boleh dipakai. */
+    public static function passwordProblem(string $password): ?string
+    {
+        if (strlen($password) < 12) {
+            return 'Kata sandi minimal 12 karakter.';
+        }
+        if (strcasecmp($password, self::DEMO_PASSWORD) === 0) {
+            return 'Kata sandi demo (tertulis di kode) tidak boleh dipakai. Pilih kata sandi lain.';
+        }
+
+        return null;
+    }
+
+    /** Ganti kata sandi semua akun CRM dan keluarkan semua sesi yang sedang login. */
+    public static function resetPasswords(string $password): int
+    {
+        return DB::transaction(function () use ($password) {
+            $ids = DB::table('users')->whereNotNull('crm_id')->pluck('id');
+            DB::table('users')->whereIn('id', $ids)->update([
+                'password' => Hash::make($password),
+                'remember_token' => null,
+                'updated_at' => now(),
+            ]);
+            DB::table('sessions')->whereIn('user_id', $ids)->delete();
+
+            return $ids->count();
+        });
+    }
+
     public static function isInstalled(): bool
     {
         return DB::table('crm_demo_states')->where('id', 1)->exists();

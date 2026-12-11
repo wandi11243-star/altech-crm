@@ -13,6 +13,6 @@ class DatabaseSeeder extends Seeder
             throw new \RuntimeException('Seeder demo hanya tersedia untuk lingkungan lokal dan testing. Di server pakai: php artisan crm:install');
         }
 
-        DemoData::install('AltechDemo123!');
+        DemoData::install(DemoData::DEMO_PASSWORD);
     }
 }

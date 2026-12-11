@@ -7,6 +7,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      reset_passwords:
+        description: 'Ganti kata sandi SEMUA akun dengan secret CRM_INITIAL_PASSWORD'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -196,6 +201,10 @@ jobs:
           REMOTE
           # Isi data awal hanya bila database masih kosong; kata sandi lewat stdin, tidak tampil di daftar proses.
           printf '%s' "$CRM_INITIAL_PASSWORD" | ssh server "cd '$DEPLOY_PATH/releases/$RELEASE' && '$PHP_BIN' artisan crm:install --password-stdin"
+          # Hanya saat dijalankan manual dengan pilihan "reset_passwords" dicentang.
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.reset_passwords }}" = "true" ]; then
+            printf '%s' "$CRM_INITIAL_PASSWORD" | ssh server "cd '$DEPLOY_PATH/releases/$RELEASE' && '$PHP_BIN' artisan crm:reset-passwords --password-stdin"
+          fi
           ssh server bash -s -- "$DEPLOY_PATH" "$RELEASE" "$DOCROOT" "$PHP_BIN" <<'REMOTE'
           set -euo pipefail
           DEPLOY_PATH=$1; RELEASE=$2; DOCROOT=$3; PHP=$4
