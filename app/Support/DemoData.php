@@ -31,6 +31,62 @@ class DemoData
         return null;
     }
 
+    /** Tabel data CRM yang dikosongkan oleh wipe(); urutan anak sebelum induk. */
+    public const DATA_TABLES = ['crm_order_items', 'crm_orders', 'crm_invoices', 'crm_payments', 'crm_customers', 'crm_products'];
+
+    /** Bagian snapshot yang dipertahankan saat wipe(): akun, pengaturan, dan penomoran. */
+    public const KEPT_STATE = ['users', 'settings', 'seq', 'me'];
+
+    /** Penomoran dokumen setelah data dikosongkan (dokumen berikutnya: SO-1001, SJ-2001, dst.). */
+    public const FRESH_SEQ = ['so' => 1001, 'sj' => 2001, 'inv' => 3001, 'trip' => 1001, 'qt' => 5001, 'grn' => 1, 'klm' => 1];
+
+    /**
+     * Kosongkan semua data CRM, sisakan akun login, pengaturan perusahaan, dan hak akses peran.
+     * Sebelum menghapus, seluruh isi disimpan ke file JSON di storage/app/private/backups.
+     *
+     * @return array{backup: string, counts: array<string, int>}
+     */
+    public static function wipe(): array
+    {
+        return DB::transaction(function () {
+            $row = DB::table('crm_demo_states')->lockForUpdate()->find(1);
+            abort_unless($row, 503, 'Data CRM belum terpasang.');
+            $state = json_decode($row->payload, true, flags: JSON_THROW_ON_ERROR);
+
+            $backup = ['created_at' => now()->toIso8601String(), 'state' => $state, 'tables' => []];
+            $counts = [];
+            foreach (self::DATA_TABLES as $table) {
+                $backup['tables'][$table] = DB::table($table)->get()->all();
+                $counts[$table] = count($backup['tables'][$table]);
+            }
+            $dir = storage_path('app/private/backups');
+            if (! is_dir($dir)) {
+                mkdir($dir, 0700, true);
+            }
+            $file = $dir.'/sebelum-dikosongkan-'.now()->format('Ymd-His').'.json';
+            file_put_contents($file, json_encode($backup, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+            chmod($file, 0600);
+
+            foreach (self::DATA_TABLES as $table) {
+                DB::table($table)->delete();
+            }
+            $fresh = array_intersect_key($state, array_flip(self::KEPT_STATE));
+            foreach ($state as $key => $value) {
+                if (! array_key_exists($key, $fresh)) {
+                    $counts[$key] = is_array($value) ? count($value) : 1;
+                    $fresh[$key] = is_array($value) && array_is_list($value) ? [] : $value;
+                }
+            }
+            $fresh['seq'] = self::FRESH_SEQ;
+            DB::table('crm_demo_states')->where('id', 1)->update([
+                'payload' => json_encode($fresh, JSON_THROW_ON_ERROR),
+                'version' => $row->version + 1,
+            ]);
+
+            return ['backup' => $file, 'counts' => $counts];
+        });
+    }
+
     /** Ganti kata sandi semua akun CRM dan keluarkan semua sesi yang sedang login. */
     public static function resetPasswords(string $password): int
     {

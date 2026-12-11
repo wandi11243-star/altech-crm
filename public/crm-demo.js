@@ -225,6 +225,9 @@ function render(){
   $$('[data-home]').forEach(b=>b.onclick=()=>navigateTo({dataset:{nav:'dash'},textContent:'Dashboard'}));
   renderModule();
 }
+const EYE_SVG=d=>`<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const EYE_ON=EYE_SVG('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>');
+const EYE_OFF=EYE_SVG('<path d="M3 3l18 18"/><path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7c1.9 0 3.6-.6 5-1.4"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>');
 function renderLogin(){
   $('#app').innerHTML=`<div class="min-h-screen grid lg:grid-cols-2">
     <div class="hidden lg:flex flex-col justify-between bg-deep grid-bg text-white p-12 relative overflow-hidden gap-3">
@@ -234,19 +237,27 @@ function renderLogin(){
         <h1 class="font-display font-extrabold text-5xl leading-[1.05] mb-5">Satu sistem,<br><span class="text-sky">dari penawaran</span><br>sampai lunas.</h1>
         <p class="text-white/70 max-w-md">Penawaran proyek · Sales order · Stok & serial number · Surat jalan · Trip · Pengantaran · Invoice & PPN · Piutang · Garansi · Analisa.</p>
         <div class="flex gap-6 mt-8">${['Hisense','Philips','Siemens'].map(b=>`<div><div class="u-label text-[10px] text-white/40 mb-1.5">Authorized</div><img src="${BLOGO[b]}" alt="${b}" class="h-12 rounded-lg bg-white ${b==='Philips'?'px-3 py-3':''}"></div>`).join('')}</div></div>
-      <p class="relative text-xs text-white/40">Prototipe · data tersimpan di browser ini · PT Altech Kreasindo, Batam</p></div>
+      <p class="relative text-xs text-white/40">PT Altech Kreasindo, Batam</p></div>
     <div class="flex items-center justify-center p-6 bg-cream"><div class="w-full max-w-sm">
       <div class="lg:hidden mb-6">${LOGOIMG('h-16 p-1.5 border border-line')}</div>
       <h2 class="font-display font-extrabold text-2xl text-ink mb-1">Masuk</h2>
       <p class="text-slate text-sm mb-5">Login sesuai peran Anda.</p>
       <form id="login-form">
       <label class="block mb-3"><span class="text-xs font-semibold text-slate block mb-1">Username</span><input id="lg-user" class="w-full rounded-lg border border-line bg-paper px-3 py-2.5 text-sm" name="username" autocomplete="username" required></label>
-      <label class="block mb-4"><span class="text-xs font-semibold text-slate block mb-1">Password</span><input id="lg-pass" name="password" type="password" required autocomplete="current-password" class="w-full rounded-lg border border-line bg-paper px-3 py-2.5 text-sm"></label>
+      <div class="mb-4"><label for="lg-pass" class="text-xs font-semibold text-slate block mb-1">Password</label><div class="relative"><input id="lg-pass" name="password" type="password" required autocomplete="current-password" class="w-full rounded-lg border border-line bg-paper pl-3 pr-11 py-2.5 text-sm"><button type="button" id="lg-eye" aria-label="Tampilkan password" aria-pressed="false" aria-controls="lg-pass" class="absolute inset-y-0 right-0 w-11 flex items-center justify-center text-slate hover:text-ink rounded-r-lg">${EYE_ON}</button></div></div>
       <button type="submit" class="w-full bg-blue text-white font-semibold py-2.5 rounded-lg hover:bg-blue2">Masuk</button>
       <div id="lg-err" role="alert" class="text-xs text-bad mt-2 h-4"></div>
       </form>
     </div></div></div>`;
   $('#login-form').onsubmit=e=>{e.preventDefault();doLogin().catch(logError);};
+  $('#lg-eye').onclick=()=>{
+    const input=$('#lg-pass'),eye=$('#lg-eye'),show=input.type==='password';
+    input.type=show?'text':'password';
+    eye.innerHTML=show?EYE_OFF:EYE_ON;
+    eye.setAttribute('aria-pressed',String(show));
+    eye.setAttribute('aria-label',show?'Sembunyikan password':'Tampilkan password');
+    input.focus();
+  };
 }
 /* ===== UI HELPERS ===== */
 /* Tombol di HTML memanggil aksi lewat data-call, tanpa script inline, supaya CSP bisa melarang script inline. */

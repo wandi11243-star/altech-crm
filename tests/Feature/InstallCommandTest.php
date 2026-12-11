@@ -65,6 +65,36 @@ class InstallCommandTest extends TestCase
         $this->assertSame(0, DB::table('sessions')->count());
     }
 
+    public function test_wipe_data_keeps_accounts_and_settings_and_writes_a_backup(): void
+    {
+        putenv('CRM_INITIAL_PASSWORD=Kata-Sandi-Awal-2026');
+        $this->artisan('crm:install')->assertExitCode(0);
+        putenv('CRM_INITIAL_PASSWORD');
+        $before = json_decode(DB::table('crm_demo_states')->find(1)->payload, true);
+
+        $this->artisan('crm:wipe-data')->assertExitCode(1);
+        $this->assertGreaterThan(0, DB::table('crm_products')->count());
+
+        $this->artisan('crm:wipe-data', ['--force' => true])->assertExitCode(0);
+
+        foreach (\App\Support\DemoData::DATA_TABLES as $table) {
+            $this->assertSame(0, DB::table($table)->count(), $table);
+        }
+        $after = json_decode(DB::table('crm_demo_states')->find(1)->payload, true);
+        $this->assertSame($before['settings'], $after['settings']);
+        $this->assertSame($before['users'], $after['users']);
+        $this->assertSame([], $after['brands']);
+        $this->assertSame([], $after['visits']);
+        $this->assertSame(1001, $after['seq']['so']);
+        $this->assertSame(5, DB::table('users')->whereNotNull('crm_id')->count());
+
+        $backups = glob(storage_path('app/private/backups/sebelum-dikosongkan-*.json'));
+        $this->assertNotEmpty($backups);
+        $saved = json_decode(file_get_contents(end($backups)), true);
+        $this->assertCount(91, $saved['tables']['crm_products']);
+        array_map('unlink', $backups);
+    }
+
     public function test_demo_seeder_is_refused_in_production(): void
     {
         $this->app->detectEnvironment(fn () => 'production');

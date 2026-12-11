@@ -12,6 +12,10 @@ on:
         description: 'Ganti kata sandi SEMUA akun dengan secret CRM_INITIAL_PASSWORD'
         type: boolean
         default: false
+      wipe_data:
+        description: 'HAPUS semua data CRM (sisakan akun & pengaturan). Ketik HAPUS untuk konfirmasi'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -178,6 +182,8 @@ jobs:
       - name: Migrasi & aktifkan rilis
         env:
           CRM_INITIAL_PASSWORD: ${{ secrets.CRM_INITIAL_PASSWORD }}
+          WIPE_DATA: ${{ github.event_name == 'workflow_dispatch' && inputs.wipe_data || '' }}
+          RESET_PASSWORDS: ${{ github.event_name == 'workflow_dispatch' && inputs.reset_passwords || false }}
         run: |
           ssh server bash -s -- "$DEPLOY_PATH" "$RELEASE" "$PHP_BIN" <<'REMOTE'
           set -euo pipefail
@@ -201,8 +207,12 @@ jobs:
           REMOTE
           # Isi data awal hanya bila database masih kosong; kata sandi lewat stdin, tidak tampil di daftar proses.
           printf '%s' "$CRM_INITIAL_PASSWORD" | ssh server "cd '$DEPLOY_PATH/releases/$RELEASE' && '$PHP_BIN' artisan crm:install --password-stdin"
+          # Hanya saat dijalankan manual dan kolom wipe_data diisi persis "HAPUS".
+          if [ "$WIPE_DATA" = "HAPUS" ]; then
+            ssh server "cd '$DEPLOY_PATH/releases/$RELEASE' && '$PHP_BIN' artisan crm:wipe-data --force"
+          fi
           # Hanya saat dijalankan manual dengan pilihan "reset_passwords" dicentang.
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.reset_passwords }}" = "true" ]; then
+          if [ "$RESET_PASSWORDS" = "true" ]; then
             printf '%s' "$CRM_INITIAL_PASSWORD" | ssh server "cd '$DEPLOY_PATH/releases/$RELEASE' && '$PHP_BIN' artisan crm:reset-passwords --password-stdin"
           fi
           ssh server bash -s -- "$DEPLOY_PATH" "$RELEASE" "$DOCROOT" "$PHP_BIN" <<'REMOTE'

@@ -40,3 +40,20 @@ Artisan::command('crm:reset-passwords {--password-stdin : Baca kata sandi baru d
 
     return 0;
 })->purpose('Ganti kata sandi semua akun CRM sekaligus dan keluarkan semua sesi');
+
+Artisan::command('crm:wipe-data {--force : Wajib, tanda bahwa penghapusan memang disengaja}', function () {
+    if (! $this->option('force')) {
+        $this->error('Perintah ini menghapus SEMUA data CRM (pelanggan, order, invoice, katalog, dll.). Jalankan dengan --force.');
+
+        return 1;
+    }
+
+    $result = DemoData::wipe();
+    foreach ($result['counts'] as $name => $count) {
+        $this->line("  {$name}: {$count} dihapus");
+    }
+    $this->info('Data CRM dikosongkan. Akun login, pengaturan, dan hak akses tetap ada.');
+    $this->info('Backup sebelum dihapus: '.$result['backup']);
+
+    return 0;
+})->purpose('Kosongkan semua data CRM, sisakan akun, pengaturan, dan hak akses');
