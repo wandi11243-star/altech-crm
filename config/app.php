@@ -28,6 +28,9 @@ return [
 
     'env' => env('APP_ENV', 'production'),
 
+    // Aplikasi CRM aktif di local/testing. Di server harus dinyalakan dengan CRM_ENABLED=true.
+    'crm_enabled' => (bool) env('CRM_ENABLED', false),
+
     /*
     |--------------------------------------------------------------------------
     | Application Debug Mode

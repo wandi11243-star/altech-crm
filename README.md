@@ -69,9 +69,49 @@ Cara menjalankan dengan Docker:
 4. OWASP ZAP: `docker run --rm -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t <url aplikasi>`
 
 Untuk produksi:
-- Set `APP_ENV=production`, `APP_DEBUG=false`, dan `SESSION_SECURE_COOKIE=true`.
+- Set `APP_ENV=production`, `APP_DEBUG=false`, `SESSION_SECURE_COOKIE=true`, dan `CRM_ENABLED=true`. Tanpa `CRM_ENABLED=true`, route aplikasi hanya aktif di local dan testing.
 - Aktifkan HTTPS. Header HSTS dikirim otomatis bila permintaan memakai HTTPS.
-- Jalankan `npm run build` sebelum upload, karena `public/build` tidak masuk git.
+- Jalankan `npm run build` sebelum upload, karena `public/build` tidak masuk git. Workflow deploy sudah melakukannya.
+
+## Deploy ke cPanel (GitHub Actions)
+
+Workflow `.github/workflows/deploy.yml` berjalan setiap push ke `main`. Urutannya: build aset, jalankan tes, lalu kirim lewat SSH ke server. Langkah deploy dilewati selama variabel `SSH_HOST` belum diisi.
+
+Susunan di server:
+
+```
+/home/altechkr/altech-crm/
+  releases/<commit>/      3 rilis terakhir
+  shared/.env             ditulis workflow dari secrets
+  shared/storage/         log, sesi, cache (tetap antar rilis)
+  current -> releases/<commit>
+/home/altechkr/public_html/crm.altechkreasindo.id -> altech-crm/current/public
+```
+
+Isi lama document root dipindah ke `~/backup-docroot-<waktu>` saat deploy pertama, tidak dihapus.
+
+Setelan di GitHub (Settings → Secrets and variables → Actions):
+
+| Nama | Jenis | Isi |
+| --- | --- | --- |
+| `SSH_HOST` | variable | host SSH cPanel |
+| `SSH_PORT` | variable | port SSH (bawaan 22) |
+| `SSH_USER` | variable | `altechkr` |
+| `DEPLOY_PATH` | variable | `/home/altechkr/altech-crm` |
+| `DOCROOT` | variable | `/home/altechkr/public_html/crm.altechkreasindo.id` |
+| `APP_URL` | variable | `https://crm.altechkreasindo.id` |
+| `DB_DATABASE`, `DB_USERNAME` | variable | database MySQL dari cPanel |
+| `DB_HOST` | variable | opsional, bawaan `localhost` |
+| `PHP_BIN` | variable | opsional, mis. `/opt/cpanel/ea-php84/root/usr/bin/php` bila `php` di SSH bukan 8.4 |
+| `SSH_PRIVATE_KEY` | secret | kunci deploy (pasangannya diotorisasi di cPanel → SSH Access) |
+| `SSH_KNOWN_HOSTS` | secret | opsional, sidik jari server; tanpa ini dipakai `ssh-keyscan` |
+| `APP_KEY` | secret | kunci enkripsi Laravel, jangan diganti setelah dipakai |
+| `DB_PASSWORD` | secret | kata sandi database (tanpa tanda petik tunggal) |
+| `CRM_INITIAL_PASSWORD` | secret | kata sandi awal semua akun, minimal 12 karakter |
+
+Data awal: `php artisan crm:install` mengisi akun dan data dari `database/seeders/demo.json` hanya bila database masih kosong, dengan kata sandi dari `CRM_INITIAL_PASSWORD`. Deploy berikutnya tidak mengubah data. Seeder demo (`AltechDemo123!`) ditolak di produksi.
+
+Hosting harus memakai PHP 8.4 karena beberapa paket membutuhkannya.
 
 ## Status migrasi
 
@@ -79,6 +119,6 @@ Untuk produksi:
 - Tahap 2 sampai 7: modul prototipe tersedia untuk dicoba, dengan penyimpanan berupa dokumen JSON berversi untuk modul lama. Katalog SKU membaca tabel crm_products melalui API terpaginasikan. Form Sales Order dan Penawaran meminta maksimal 10 saran SKU saat pengguna mengetik, lalu mengambil satu produk saat SKU dipilih atau dipindai. Daftar Pelanggan membaca tabel crm_customers melalui API terpaginasikan dan hasil untuk Sales dibatasi menurut penugasan PIC. Pemuatan awal masih menyertakan daftar pelanggan dan produk untuk kompatibilitas dengan form dan laporan lama, sedangkan simpan tanpa perubahan produk hanya mengirim data modul. Aturan bisnis masih dijalankan di browser; hak akses per halaman diperiksa di server (lihat Hak akses). Halaman tim memakai akun dari seeder. Sales Order, Invoice, dan Pembayaran memakai tabel sendiri dengan API terpaginasikan. Angka dashboard (Owner, Admin, Sales) dan Laporan Keuangan dihitung di server. Sisa tagihan dihitung server dari pembayaran yang sudah diverifikasi. Reminder dan badge menu untuk order, invoice, dan pembayaran diambil dari /demo/alerts. Target & Bonus dan Analisa Bisnis dihitung di server per tab. Pemuatan awal tidak lagi membawa order, invoice, dan pembayaran: stok, pengiriman, kunjungan, detail order, dan form mengambilnya dari /demo/records saat dibuka. Saat menyimpan, browser hanya mengirim order, invoice, dan pembayaran yang berubah, dan server tidak menghapus data yang tidak disebut.
 - Alur pengiriman membutuhkan akun dengan peran checker dan supir. Lima akun demo hanya berperan Owner dan Sales, sehingga surat jalan baru belum bisa disiapkan untuk dimuat.
 - Berikutnya: pindahkan master data ke tabel relasional, lalu migrasikan alur penjualan, gudang, pengiriman, keuangan, dan laporan. Terapkan otorisasi dan validasi per tindakan di server serta pengujian tiap alur.
-- Tahap 8: verifikasi platform PHP dan MySQL di cPanel, lalu siapkan deployment ke crm.altechkreasindo.id setelah migrasi backend selesai. Route demo hanya tersedia dengan APP_ENV=local atau testing.
+- Tahap 8: deployment ke crm.altechkreasindo.id lewat GitHub Actions (lihat Deploy ke cPanel). Di server route aplikasi aktif karena `CRM_ENABLED=true`.
 
 Nama kedua Owner masih sementara. Pilihan nama repo, nama Owner, penyimpanan foto, dan data asli dapat ditetapkan saat revisi.

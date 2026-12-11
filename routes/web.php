@@ -12,7 +12,7 @@ use App\Http\Controllers\RecordsController;
 use App\Http\Controllers\ReportController;
 use Illuminate\Support\Facades\Route;
 
-if (app()->environment('local', 'testing')) {
+if (app()->environment('local', 'testing') || config('app.crm_enabled')) {
     Route::get('/', [CrmDemoController::class, 'show']);
     Route::get('/demo/customers', CustomerPageController::class);
     Route::get('/demo/orders', OrderPageController::class);

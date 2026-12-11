@@ -1,0 +1,236 @@
+name: Test & Deploy
+
+# Setiap push ke main: build, jalankan tes, lalu kirim ke cPanel lewat SSH.
+# Setelan ada di Settings -> Secrets and variables -> Actions (lihat README, bagian "Deploy ke cPanel").
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, pdo_sqlite, pdo_mysql, intl, bcmath
+          coverage: none
+
+      - name: Install & build
+        run: |
+          npm ci
+          npm run build
+          composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Tes
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          php artisan test
+
+  deploy:
+    needs: test
+    # Dilewati sampai variabel SSH_HOST diisi, supaya push sebelum setup tidak gagal.
+    if: vars.SSH_HOST != ''
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      SSH_HOST: ${{ vars.SSH_HOST }}
+      SSH_PORT: ${{ vars.SSH_PORT || '22' }}
+      SSH_USER: ${{ vars.SSH_USER }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+      DOCROOT: ${{ vars.DOCROOT }}
+      PHP_BIN: ${{ vars.PHP_BIN || 'php' }}
+      APP_URL: ${{ vars.APP_URL }}
+      RELEASE: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cek setelan
+        run: |
+          missing=""
+          for v in SSH_HOST SSH_USER DEPLOY_PATH DOCROOT APP_URL; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          for s in SSH_PRIVATE_KEY APP_KEY DB_DATABASE DB_USERNAME DB_PASSWORD; do
+            [ -n "${!s}" ] || missing="$missing $s"
+          done
+          if [ -n "$missing" ]; then echo "::error::Setelan belum diisi:$missing"; exit 1; fi
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          APP_KEY: ${{ secrets.APP_KEY }}
+          DB_DATABASE: ${{ vars.DB_DATABASE }}
+          DB_USERNAME: ${{ vars.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, pdo_mysql, intl, bcmath
+          coverage: none
+
+      - name: Build paket produksi
+        run: |
+          npm ci
+          npm run build
+          composer install --no-dev --optimize-autoloader --classmap-authoritative --no-interaction --prefer-dist --no-progress
+          tar czf "$RUNNER_TEMP/release.tgz" \
+            --exclude=./.git --exclude=./.github --exclude=./node_modules --exclude=./tests \
+            --exclude=./storage --exclude=./.env --exclude='./.env.*' --exclude=./public/hot \
+            --exclude=./sonar-project.properties --exclude=./phpunit.xml .
+          ls -lh "$RUNNER_TEMP/release.tgz"
+
+      - name: Siapkan SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -p "$SSH_PORT" "$SSH_HOST" > ~/.ssh/known_hosts
+          fi
+          cat > ~/.ssh/config <<EOF
+          Host server
+            HostName $SSH_HOST
+            Port $SSH_PORT
+            User $SSH_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            ServerAliveInterval 30
+          EOF
+          ssh server 'echo "SSH OK: $(whoami)@$(hostname)"'
+
+      - name: Upload rilis
+        run: |
+          ssh server "mkdir -p '$DEPLOY_PATH/releases/$RELEASE' '$DEPLOY_PATH/shared'"
+          ssh server "tar xzf - -C '$DEPLOY_PATH/releases/$RELEASE'" < "$RUNNER_TEMP/release.tgz"
+
+      - name: Tulis .env
+        env:
+          APP_KEY: ${{ secrets.APP_KEY }}
+          DB_HOST: ${{ vars.DB_HOST || 'localhost' }}
+          DB_DATABASE: ${{ vars.DB_DATABASE }}
+          DB_USERNAME: ${{ vars.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+        run: |
+          case "$DB_PASSWORD" in *"'"*) echo "::error::DB_PASSWORD tidak boleh berisi tanda petik tunggal (')"; exit 1;; esac
+          {
+            echo "APP_NAME='ALTECH CRM'"
+            echo "APP_ENV=production"
+            echo "APP_KEY=$APP_KEY"
+            echo "APP_DEBUG=false"
+            echo "CRM_ENABLED=true"
+            echo "APP_URL=$APP_URL"
+            echo "APP_LOCALE=id"
+            echo "APP_FALLBACK_LOCALE=en"
+            echo "APP_MAINTENANCE_DRIVER=file"
+            echo "BCRYPT_ROUNDS=12"
+            echo "LOG_CHANNEL=daily"
+            echo "LOG_LEVEL=warning"
+            echo "DB_CONNECTION=mysql"
+            echo "DB_HOST=$DB_HOST"
+            echo "DB_PORT=3306"
+            echo "DB_DATABASE=$DB_DATABASE"
+            echo "DB_USERNAME=$DB_USERNAME"
+            echo "DB_PASSWORD='$DB_PASSWORD'"
+            echo "SESSION_DRIVER=database"
+            echo "SESSION_LIFETIME=120"
+            echo "SESSION_ENCRYPT=true"
+            echo "SESSION_SECURE_COOKIE=true"
+            echo "SESSION_SAME_SITE=lax"
+            echo "CACHE_STORE=database"
+            echo "QUEUE_CONNECTION=database"
+            echo "FILESYSTEM_DISK=local"
+            echo "MAIL_MAILER=log"
+          } | ssh server "umask 077 && cat > '$DEPLOY_PATH/shared/.env'"
+
+      - name: Migrasi & aktifkan rilis
+        env:
+          CRM_INITIAL_PASSWORD: ${{ secrets.CRM_INITIAL_PASSWORD }}
+        run: |
+          ssh server bash -s -- "$DEPLOY_PATH" "$RELEASE" "$PHP_BIN" <<'REMOTE'
+          set -euo pipefail
+          DEPLOY_PATH=$1; RELEASE=$2; PHP=$3
+          REL="$DEPLOY_PATH/releases/$RELEASE"
+
+          "$PHP" -r 'exit(PHP_VERSION_ID >= 80400 ? 0 : 1);' || {
+            echo "PHP di server: $("$PHP" -r 'echo PHP_VERSION;'). Dibutuhkan 8.4+. Atur variabel PHP_BIN (mis. /opt/cpanel/ea-php84/root/usr/bin/php)."; exit 1; }
+
+          # storage dan .env dipakai bersama oleh semua rilis
+          S="$DEPLOY_PATH/shared/storage"
+          mkdir -p "$S/app/public" "$S/framework/cache/data" "$S/framework/sessions" "$S/framework/views" "$S/logs"
+          chmod -R u+rwX "$S"
+          rm -rf "$REL/storage"
+          ln -s "$S" "$REL/storage"
+          ln -sfn "$DEPLOY_PATH/shared/.env" "$REL/.env"
+          mkdir -p "$REL/bootstrap/cache"
+
+          cd "$REL"
+          "$PHP" artisan migrate --force
+          REMOTE
+          # Isi data awal hanya bila database masih kosong; kata sandi lewat stdin, tidak tampil di daftar proses.
+          printf '%s' "$CRM_INITIAL_PASSWORD" | ssh server "cd '$DEPLOY_PATH/releases/$RELEASE' && '$PHP_BIN' artisan crm:install --password-stdin"
+          ssh server bash -s -- "$DEPLOY_PATH" "$RELEASE" "$DOCROOT" "$PHP_BIN" <<'REMOTE'
+          set -euo pipefail
+          DEPLOY_PATH=$1; RELEASE=$2; DOCROOT=$3; PHP=$4
+          REL="$DEPLOY_PATH/releases/$RELEASE"
+          cd "$REL"
+          "$PHP" artisan optimize
+
+          # Ganti rilis aktif secara atomik
+          ln -sfn "$REL" "$DEPLOY_PATH/current.tmp"
+          mv -Tf "$DEPLOY_PATH/current.tmp" "$DEPLOY_PATH/current"
+
+          # Document root subdomain diarahkan ke folder public rilis aktif.
+          # Isi lama (mis. index.html bawaan) dipindah ke folder backup, bukan dihapus permanen.
+          if [ -e "$DOCROOT" ] && [ ! -L "$DOCROOT" ]; then
+            BK="$HOME/backup-docroot-$(date +%Y%m%d%H%M%S)"
+            mv "$DOCROOT" "$BK"
+            echo "Isi lama document root dipindah ke $BK"
+          fi
+          ln -sfn "$DEPLOY_PATH/current/public" "$DOCROOT"
+
+          # Simpan 3 rilis terakhir
+          cd "$DEPLOY_PATH/releases"
+          ls -1t | tail -n +4 | xargs -r rm -rf
+          echo "Rilis aktif: $RELEASE"
+          REMOTE
+
+      - name: Cek situs
+        run: |
+          for _ in 1 2 3 4 5; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$APP_URL/" || true)
+            [ "$code" = "200" ] && break
+            sleep 5
+          done
+          echo "Halaman utama: $code"
+          [ "$code" = "200" ] || { echo "::error::Situs tidak merespons 200"; exit 1; }
+          env_code=$(curl -s -o /dev/null -w '%{http_code}' "$APP_URL/.env" || true)
+          echo ".env publik: $env_code"
+          case "$env_code" in 403|404) ;; *) echo "::error::File .env bisa diakses publik!"; exit 1;; esac
