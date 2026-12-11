@@ -1,0 +1,64 @@
+name: Cek Koneksi Server
+
+# Hanya membaca: cek SSH, versi PHP, dan folder tujuan. Tidak mengubah apa pun di server.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      SSH_HOST: ${{ vars.SSH_HOST }}
+      SSH_PORT: ${{ vars.SSH_PORT || '22' }}
+      SSH_USER: ${{ vars.SSH_USER }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+      DOCROOT: ${{ vars.DOCROOT }}
+      PHP_BIN: ${{ vars.PHP_BIN || 'php' }}
+    steps:
+      - name: Siapkan SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -p "$SSH_PORT" "$SSH_HOST" > ~/.ssh/known_hosts
+          fi
+          cat > ~/.ssh/config <<EOF
+          Host server
+            HostName $SSH_HOST
+            Port $SSH_PORT
+            User $SSH_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+          EOF
+
+      - name: Cek server
+        run: |
+          ssh server bash -s -- "$DEPLOY_PATH" "$DOCROOT" "$PHP_BIN" <<'REMOTE'
+          DEPLOY_PATH=$1; DOCROOT=$2; PHP=$3
+          echo "Login sebagai: $(whoami) di $(hostname)"
+          echo "Shell: $BASH_VERSION"
+          echo "PHP: $("$PHP" -r 'echo PHP_VERSION;' 2>&1)"
+          echo "Ekstensi PHP yang belum ada:"
+          for e in pdo_mysql mbstring openssl tokenizer xml ctype fileinfo bcmath intl; do
+            "$PHP" -m 2>/dev/null | grep -qix "$e" || echo "  - $e"
+          done
+          for t in tar ln mv; do command -v "$t" >/dev/null && echo "$t: ada" || echo "$t: TIDAK ADA"; done
+          echo "Document root: $DOCROOT"
+          if [ -L "$DOCROOT" ]; then echo "  symlink -> $(readlink "$DOCROOT")"
+          elif [ -d "$DOCROOT" ]; then echo "  folder, isi:"; ls -la "$DOCROOT" | head -15
+          else echo "  TIDAK ADA"; fi
+          echo "Folder aplikasi: $DEPLOY_PATH"
+          if [ -e "$DEPLOY_PATH" ]; then ls -la "$DEPLOY_PATH"; else echo "  belum ada (akan dibuat saat deploy)"; fi
+          echo "Ruang disk:"; df -h "$HOME" 2>/dev/null | tail -1 || true
+          REMOTE
