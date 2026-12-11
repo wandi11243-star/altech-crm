@@ -75,7 +75,7 @@ Untuk produksi:
 
 ## Deploy ke cPanel (GitHub Actions)
 
-Workflow `.github/workflows/deploy.yml` berjalan setiap push ke `main`. Urutannya: build aset, jalankan tes, lalu kirim lewat SSH ke server. Langkah deploy dilewati selama variabel `SSH_HOST` belum diisi.
+Workflow `.github/workflows/deploy.yml` menjalankan tes setiap push ke `main`, tetapi **tidak** mengirim ke server. Deploy hanya jalan manual: **Actions → Test & Deploy → Run workflow**, setelah perubahan dicek di lokal. Langkah deploy dilewati selama variabel `SSH_HOST` belum diisi.
 
 Susunan di server:
 

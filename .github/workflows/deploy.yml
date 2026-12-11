@@ -1,6 +1,7 @@
 name: Test & Deploy
 
-# Setiap push ke main: build, jalankan tes, lalu kirim ke cPanel lewat SSH.
+# Setiap push ke main: build dan jalankan tes saja. Deploy ke cPanel HANYA jalan manual:
+# Actions -> Test & Deploy -> Run workflow.
 # Setelan ada di Settings -> Secrets and variables -> Actions (lihat README, bagian "Deploy ke cPanel").
 
 on:
@@ -56,7 +57,7 @@ jobs:
   deploy:
     needs: test
     # Dilewati sampai variabel SSH_HOST diisi, supaya push sebelum setup tidak gagal.
-    if: vars.SSH_HOST != ''
+    if: github.event_name == 'workflow_dispatch' && vars.SSH_HOST != ''
     runs-on: ubuntu-latest
     environment: production
     env:
