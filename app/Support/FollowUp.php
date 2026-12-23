@@ -251,10 +251,9 @@ class FollowUp
         $logs = DB::table('crm_follow_ups')->where('at', '>=', today()->subDays(29))
             ->selectRaw('sales, method, count(*) as total, sum(case when result = ? then 1 else 0 end) as deals', ['deal'])
             ->groupBy('sales', 'method')->get()->groupBy('sales');
-        $devices = DB::table('crm_push_subscriptions')->distinct()->pluck('user_id')->flip();
 
         return User::query()->where('role', 'sales')->whereNotNull('crm_id')->orderBy('name')->get()->toBase()
-            ->map(function (User $u) use ($logs, $board, $devices) {
+            ->map(function (User $u) use ($logs, $board) {
                 $mine = $board->where('pic', $u->crm_id);
                 $rows = $logs->get($u->crm_id, collect());
 
@@ -267,7 +266,6 @@ class FollowUp
                     'late' => $mine->filter(fn ($c) => ($c['late'] ?? 0) > 0)->count(),
                     'methods' => (object) $rows->pluck('total', 'method')->map(fn ($n) => (int) $n)->all(),
                     'deals' => (int) $rows->sum('deals'),
-                    'devices' => $devices->has($u->id),
                 ];
             });
     }

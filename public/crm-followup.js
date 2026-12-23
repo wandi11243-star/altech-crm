@@ -1,6 +1,6 @@
 /* =====================================================================
    FOLLOW-UP PELANGGAN: piala (platinum/gold/silver/bronze) · check-in WA,
-   telepon, email, kunjungan · rekomendasi langganan lama · lonceng & notif HP
+   telepon, email, kunjungan · rekomendasi langganan lama · lonceng
    Dimuat sebelum crm-demo.js dan memakai fungsi bantu dari sana saat dipanggil.
    ===================================================================== */
 const TIER = {
@@ -130,7 +130,7 @@ function fuReko() {
 function fuTeam() {
     const n = (r, k) => (r.methods || {})[k] || 0;
     return `<p class="text-sm text-slate mb-4">Jumlah check-in 30 hari terakhir. Kunjungan punya bukti foto dan GPS; WhatsApp, telepon, dan email berdasarkan laporan sales.</p>
-    ${table(['Sales', '>Pelanggan', '>Tanpa piala', '>Perlu hari ini', '>Terlambat', '>Kunjungan', '>WhatsApp', '>Telepon', '>Email', '>Jadi order', 'Notif HP'], FU.data.team.map(r => `<tr class="border-b border-line last:border-0">${td(esc(r.nama), 'font-medium')}${td(r.customers, 'text-right tabular')}${td(r.no_tier, 'text-right tabular')}${td(r.due, 'text-right tabular')}${td(r.late, 'text-right tabular ' + (r.late ? 'text-bad font-semibold' : ''))}${['kunjungan', 'wa', 'telp', 'email'].map(k => td(n(r, k), 'text-right tabular')).join('')}${td(r.deals, 'text-right tabular text-ok font-semibold')}${td(r.devices ? '<span class="text-ok font-semibold">Aktif</span>' : '<span class="text-bad font-semibold">Belum aktif</span>', 'whitespace-nowrap')}</tr>`).join(''))}`;
+    ${table(['Sales', '>Pelanggan', '>Tanpa piala', '>Perlu hari ini', '>Terlambat', '>Kunjungan', '>WhatsApp', '>Telepon', '>Email', '>Jadi order'], FU.data.team.map(r => `<tr class="border-b border-line last:border-0">${td(esc(r.nama), 'font-medium')}${td(r.customers, 'text-right tabular')}${td(r.no_tier, 'text-right tabular')}${td(r.due, 'text-right tabular')}${td(r.late, 'text-right tabular ' + (r.late ? 'text-bad font-semibold' : ''))}${['kunjungan', 'wa', 'telp', 'email'].map(k => td(n(r, k), 'text-right tabular')).join('')}${td(r.deals, 'text-right tabular text-ok font-semibold')}</tr>`).join(''))}`;
 }
 
 function fuNoTier() {
@@ -287,7 +287,7 @@ async function fuCustomer(id) {
 function setPiala() {
     const days = S.settings.piala || {};
     const base = {platinum: 1, gold: 7, silver: 14, bronze: 30};
-    return panel('Jarak follow-up per piala', `<p class="text-sm text-slate mb-4">Pelanggan muncul lagi di jadwal dan notifikasi setelah sekian hari sejak check-in terakhir.</p>
+    return panel('Jarak follow-up per piala', `<p class="text-sm text-slate mb-4">Pelanggan muncul lagi di jadwal dan lonceng setelah sekian hari sejak check-in terakhir.</p>
     <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">${Object.entries(TIER).map(([k, t]) => `<label class="border border-line rounded-xl p-3 flex items-center gap-3">${trophy(k, 30)}<span class="min-w-0 flex-1"><b class="block text-sm">${t.t}</b><span class="block text-xs text-slate mb-1">${t.d}</span><span class="flex items-center gap-2 text-sm"><input id="pl-${k}" type="number" min="1" max="365" value="${+days[k] || base[k]}" class="w-20 rounded-lg border border-line bg-cream px-2 py-1.5 text-sm"> hari</span></span></label>`).join('')}</div>
     ${can('pengaturan', 'edit') ? '<button data-call="pialaSave" class="mt-4 bg-navy text-white font-semibold py-2.5 px-4 rounded-lg text-sm">Simpan</button>' : ''}`);
 }
@@ -319,8 +319,7 @@ async function bellOpen() {
         const data = await demoRequest('/demo/notifications');
         if (!box.isConnected) return;
         box.innerHTML = `${data.items.map(n => `<button data-call="closeAct" data-arg="go:followup" class="w-full text-left flex gap-3 py-3 border-b border-line hover:bg-cream"><span class="w-2 h-2 rounded-full mt-1.5 shrink-0 ${n.read_at ? 'bg-line' : 'bg-red'}"></span><span class="min-w-0"><span class="block text-sm ${n.read_at ? '' : 'font-semibold'}">${esc(n.title)}</span><span class="block text-xs text-slate">${esc(n.body)}</span><span class="block text-xs text-slate mt-0.5">${dID(n.day.slice(0, 10))}</span></span></button>`).join('') || '<p class="text-sm text-slate py-4 text-center">Belum ada notifikasi.</p>'}
-        <div id="pushBox" class="mt-4 text-sm"></div>`;
-        drawPushBox().catch(logError);
+`;
         if (data.unread) {
             await demoRequest('/demo/notifications/read', {method: 'POST'});
             refreshAlerts().catch(logError);
@@ -330,127 +329,9 @@ async function bellOpen() {
     }
 }
 
-async function drawPushBox() {
-    const box = $('#pushBox');
-    if (!box) return;
-    const on = pushSupported() && Notification.permission === 'granted' && await pushCurrent();
-    if (!box.isConnected) return;
-    if (on) box.innerHTML = '<div class="flex flex-wrap items-center justify-between gap-2 bg-cream rounded-lg p-3"><span>Notifikasi aktif di perangkat ini.</span><button data-call="pushTest" class="font-semibold text-blue">Kirim percobaan</button></div>';
-    else if (pushSupported()) box.innerHTML = '<div class="flex flex-wrap items-center justify-between gap-2 bg-cream rounded-lg p-3"><span>Notifikasi belum aktif di perangkat ini.</span><button data-call="pushEnable" class="font-semibold text-blue">Aktifkan</button></div>';
-    else box.innerHTML = `<div class="bg-cream rounded-lg p-3 text-slate">${isIos() ? 'Di iPhone, pasang dulu aplikasi ini ke Layar Utama untuk menerima notifikasi.' : 'Browser ini tidak mendukung notifikasi.'}</div>`;
-}
-
-/* ---------- NOTIFIKASI HP ---------- */
-const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1);
 const isPhone = () => isIos() || /Android/.test(navigator.userAgent);
 const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-let pushKey = null;
-
-const swReady = () => Promise.race([navigator.serviceWorker.ready, new Promise((_, reject) => {
-    setTimeout(() => reject(new Error('Aplikasi belum siap menerima notifikasi. Muat ulang halaman.')), 10000);
-})]);
-
-async function pushCurrent() {
-    const registration = await navigator.serviceWorker.getRegistration();
-    return registration ? registration.pushManager.getSubscription() : null;
-}
-
-/* Daftarkan perangkat ini atas nama pengguna yang sedang login. */
-async function pushSync() {
-    const raw = atob(pushKey.replace(/-/g, '+').replace(/_/g, '/'));
-    const wanted = Uint8Array.from(raw, ch => ch.charCodeAt(0));
-    const registration = await swReady();
-    let subscription = await registration.pushManager.getSubscription();
-    const used = subscription && new Uint8Array(subscription.options.applicationServerKey || []);
-    if (subscription && used.join() !== wanted.join()) {
-        await subscription.unsubscribe();
-        subscription = null;
-    }
-    subscription = subscription || await registration.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: wanted});
-    await demoRequest('/demo/push', {method: 'POST', body: JSON.stringify(subscription)});
-}
-
-async function pushEnable() {
-    try {
-        const permission = await Notification.requestPermission();
-        if (permission !== 'granted') {
-            pushGate();
-            if (!$('#pushGate')) toast('Izin notifikasi ditolak. Aktifkan lewat pengaturan browser.', 'warn');
-            return;
-        }
-        if (!pushKey) pushKey = (await demoRequest('/demo/push')).key;
-        if (!pushKey) throw new Error('Notifikasi belum siap di server.');
-        await pushSync();
-        $('#pushGate')?.remove();
-        toast('Notifikasi aktif di perangkat ini');
-        drawPushBox().catch(logError);
-    } catch (error) {
-        toast(error.message, 'bad');
-        // Izin sudah diberikan tetapi layanan push gagal: jangan sampai sales tidak bisa bekerja.
-        const skip = $('#pushSkip');
-        if (skip) skip.hidden = false;
-    }
-}
-
-async function pushTest() {
-    try {
-        const result = await demoRequest('/demo/push/test', {method: 'POST'});
-        toast(result.sent ? 'Notifikasi percobaan dikirim' : 'Notifikasi gagal dikirim ke perangkat ini', result.sent ? 'ok' : 'bad');
-    } catch (error) {
-        toast(error.message, 'bad');
-    }
-}
-
-/* Dipanggil sebelum logout supaya pengguna berikutnya di perangkat ini tidak menerima notifikasi orang lain. */
-async function pushForget() {
-    try {
-        const subscription = pushSupported() ? await pushCurrent() : null;
-        if (!subscription) return;
-        await demoRequest('/demo/push', {method: 'DELETE', body: JSON.stringify({endpoint: subscription.endpoint})});
-        await subscription.unsubscribe();
-    } catch (error) {
-        logError(error);
-    }
-}
-
-function pushSkip() {
-    $('#pushGate')?.remove();
-}
-
-/* Sales wajib mengaktifkan notifikasi saat memakai HP. Dilewati bila HP atau servernya memang tidak mendukung. */
-function pushGate() {
-    $('#pushGate')?.remove();
-    if (!S.me || S.me.role !== 'sales' || !isPhone() || !pushKey) return;
-    let body;
-    if (!pushSupported() && !isIos()) {
-        // Biasanya browser di dalam aplikasi lain (WhatsApp, Instagram) yang tidak bisa menerima notifikasi.
-        body = `<p class="text-sm text-slate mb-4">Browser ini tidak bisa menerima notifikasi.</p>
-        <ol class="text-sm space-y-2 mb-5 list-decimal pl-5"><li>Buka aplikasi <b>Chrome</b> di HP.</li><li>Ketik alamat <b>${esc(location.host)}</b>, lalu login.</li></ol>`;
-    } else if (!pushSupported()) {
-        const ios = /OS (\d+)_(\d+)/.exec(navigator.userAgent);
-        const tooOld = ios && (+ios[1] < 16 || (+ios[1] === 16 && +ios[2] < 4));
-        if (isInstalled() || tooOld) return;
-        body = `<p class="text-sm text-slate mb-4">Di iPhone, notifikasi hanya bisa masuk kalau aplikasi dipasang di Layar Utama.</p>
-        <ol class="text-sm space-y-2 mb-5 list-decimal pl-5"><li>Ketuk tombol <b>Bagikan</b> di browser.</li><li>Pilih <b>Tambahkan ke Layar Utama</b>.</li><li>Buka <b>ALTECH CRM</b> dari Layar Utama, lalu login.</li></ol>`;
-    } else if (Notification.permission === 'granted') {
-        return;
-    } else if (Notification.permission === 'denied') {
-        body = `<p class="text-sm text-slate mb-4">Izin notifikasi untuk aplikasi ini sedang diblokir.</p>
-        <ol class="text-sm space-y-2 mb-5 list-decimal pl-5"><li>Buka <b>Pengaturan</b> HP, lalu <b>Notifikasi</b>.</li><li>Pilih <b>ALTECH CRM</b> atau browser Anda, lalu izinkan.</li><li>Di Chrome, cek juga ikon di kiri alamat situs → <b>Izin</b> → <b>Notifikasi</b>.</li></ol>
-        <button data-call="reloadPage" class="w-full bg-blue text-white font-semibold py-3 rounded-lg">Sudah saya izinkan</button>`;
-    } else {
-        body = `<p class="text-sm text-slate mb-5">Setiap pagi Anda menerima daftar pelanggan yang perlu di-follow-up. Ketuk tombol di bawah, lalu pilih <b>Izinkan</b>.</p>
-        <button data-call="pushEnable" class="w-full bg-blue text-white font-semibold py-3 rounded-lg">Aktifkan notifikasi</button>`;
-    }
-    const gate = document.createElement('div');
-    gate.id = 'pushGate';
-    gate.className = 'fixed inset-0 z-[55] bg-deep/80 grid place-items-center p-5';
-    gate.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="pushGateTitle" class="bg-paper rounded-2xl w-full max-w-sm p-6"><div class="w-12 h-12 rounded-full bg-skysoft text-red grid place-items-center mb-4">${BELL}</div><h2 id="pushGateTitle" class="font-display font-bold text-lg mb-2">Notifikasi wajib aktif</h2>${body}
-    <button id="pushSkip" data-call="pushSkip" hidden class="w-full mt-2 border border-line font-semibold py-3 rounded-lg text-sm">Lanjut dulu tanpa notifikasi</button>
-    <button data-call="logout" class="w-full mt-3 text-sm text-slate py-2">Keluar</button></div>`;
-    document.body.append(gate);
-}
 
 /* ---------- PASANG APLIKASI ---------- */
 /* Spanduk pengingat di bagian atas, tampil di HP selama aplikasi belum dibuka sebagai aplikasi terpasang. */
@@ -503,33 +384,9 @@ async function bellCheck() {
 
 async function followupStart() {
     FU = {data: null, request: FU.request + 1, q: '', tier: '', sales: ''};
-    bellCheck().catch(logError);
-    pushKey = (await demoRequest('/demo/push')).key;
-    if (!pushKey) return;
-    if (pushSupported() && Notification.permission === 'granted') await pushSync();
-    else pushGate();
-}
-
-function openFollowup() {
-    if (!S || !S.me || !can('followup')) return;
-    route = 'followup';
-    tab = 'today';
-    FU.data = null;
-    closeModal();
-    render();
+    await bellCheck();
 }
 
 document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible' || !S || !S.me) return;
-    // Izin notifikasi bisa dicabut dari pengaturan HP saat aplikasi masih terbuka.
-    if (!pushSupported() || Notification.permission !== 'granted') pushGate();
-    else $('#pushGate')?.remove();
-    if (Date.now() - bellChecked > 300000) bellCheck().catch(logError);
+    if (document.visibilityState === 'visible' && S && S.me && Date.now() - bellChecked > 300000) bellCheck().catch(logError);
 });
-if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.addEventListener('message', event => {
-        if (!S || !S.me) return;
-        if (event.data?.type === 'open') openFollowup();
-        else if (event.data?.type === 'push') refreshAlerts().catch(logError);
-    });
-}

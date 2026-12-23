@@ -305,7 +305,7 @@ const CALLS={
   visitOrder:el=>{closeModal();orderForm(el.dataset.arg);window.__visitOrder=el.dataset.visit;},
 };
 /* Fungsi simpan/aksi yang cukup menerima satu argumen dari data-arg. */
-['bellOpen', 'fuCheck', 'fuNoTier', 'fuSave', 'fuTier', 'fuTierSave', 'fuVisit', 'installApp', 'pialaSave', 'pushEnable', 'pushSkip', 'pushTest', 'doGrn', 'doImport', 'doOpname', 'doPlanCancel', 'doSerah', 'logout', 'refreshAlerts', 'regFromVisit', 'saveClaim', 'saveCust', 'saveGrn', 'saveKat', 'saveMuatCek', 'saveOrder', 'savePay', 'savePlan', 'saveProd', 'savePromo', 'saveQuote', 'saveSjEdit', 'saveTarget', 'saveTrip', 'saveVeh', 'saveVisitEnd', 'saveVisitStart', 'tryPrint'].forEach(name=>{CALLS[name]=el=>window[name](el.dataset.arg??'');});
+['bellOpen', 'fuCheck', 'fuNoTier', 'fuSave', 'fuTier', 'fuTierSave', 'fuVisit', 'installApp', 'pialaSave', 'doGrn', 'doImport', 'doOpname', 'doPlanCancel', 'doSerah', 'logout', 'refreshAlerts', 'regFromVisit', 'saveClaim', 'saveCust', 'saveGrn', 'saveKat', 'saveMuatCek', 'saveOrder', 'savePay', 'savePlan', 'saveProd', 'savePromo', 'saveQuote', 'saveSjEdit', 'saveTarget', 'saveTrip', 'saveVeh', 'saveVisitEnd', 'saveVisitStart', 'tryPrint'].forEach(name=>{CALLS[name]=el=>window[name](el.dataset.arg??'');});
 ['click','input','change'].forEach(type=>document.addEventListener(type,event=>{
   const el=event.target.closest('[data-call]');
   if(!el||(el.dataset.on||'click')!==type)return;
@@ -914,7 +914,7 @@ function anTim(d){const supir=S.users.filter(u=>u.role==='supir').map(u=>[u.nama
 
 /* ===== PENGATURAN ===== */
 function mPengaturan(role){tab=tab||'umum';
-  return `${sTitle('Pengaturan')}${tabs([['umum','Perusahaan & Pajak'],['harga','Grup Harga & Hak'],['tim','Tim & Peran'],['mobil','Armada'],['target','Target Sales'],['piala','Piala & Notif'],['lain','TOP & Area'],...(role==='owner'?[['akses','Hak Akses']]:[])],tab)}${({umum:setUmum,harga:setHarga,tim:setTim,mobil:setMobil,target:setTarget,piala:setPiala,lain:setLain,akses:setAkses}[tab]||setUmum)()}
+  return `${sTitle('Pengaturan')}${tabs([['umum','Perusahaan & Pajak'],['harga','Grup Harga & Hak'],['tim','Tim & Peran'],['mobil','Armada'],['target','Target Sales'],['piala','Piala'],['lain','TOP & Area'],...(role==='owner'?[['akses','Hak Akses']]:[])],tab)}${({umum:setUmum,harga:setHarga,tim:setTim,mobil:setMobil,target:setTarget,piala:setPiala,lain:setLain,akses:setAkses}[tab]||setUmum)()}
   <div class="mt-6 text-xs text-slate"></div>`;}
 /* Hak akses per peran: tabel halaman × peran, disimpan di server. */
 let AKSES=null;
@@ -963,8 +963,6 @@ async function pwSave(button){
     if(!target)body.current_password=cur.value;
     await demoRequest(target?`/demo/users/${encodeURIComponent(target)}/password`:'/demo/password',{method:'POST',body:JSON.stringify(body)});
     closeModal();toast(target?'Password pengguna diganti':'Password Anda diganti');
-    // Server melepas semua perangkat notifikasi akun ini; daftarkan lagi perangkat yang sedang dipakai.
-    if((!target||target===S.me.id)&&pushKey&&pushSupported()&&Notification.permission==='granted')pushSync().catch(logError);
   }catch(error){err.textContent=error.message;button.disabled=false;}
 }
 function setMobil(){return `${sTitle('Armada',btn('+ Tambah Mobil','veh-new',BP))}<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">${S.vehicles.map(v=>`<div class="bg-paper border border-line rounded-xl p-4"><div class="flex justify-between items-start gap-3"><div><div class="font-semibold font-mono">${esc(v.plat)}</div><div class="text-xs text-slate">${esc(v.jenis)} · ${esc(v.kapasitas||'-')}</div></div><span class="text-xs px-2 py-0.5 rounded ${v.status==='tersedia'?'bg-ok/15 text-ok':'bg-warn/15 text-warn'}">${v.status}</span></div><div class="flex gap-2 mt-3">${sbtn('Edit','veh-edit:'+v.id)}${sbtn(v.status==='tersedia'?'Set dipakai':'Set tersedia','veh-toggle:'+v.id)}${sbtn('Hapus','veh-del:'+v.id,'text-bad border border-bad/30')}</div></div>`).join('')}</div>`;}
@@ -1881,11 +1879,6 @@ async function load() {
     savedProducts = JSON.stringify(S.products);
     savedCustomers = JSON.stringify(S.customers);
     resetRecords();
-    // Dibuka dari notifikasi HP: langsung ke jadwal follow-up.
-    if (S.me && new URLSearchParams(location.search).get('go') === 'followup') {
-        route = 'followup';
-        history.replaceState(null, '', '/');
-    }
     render();
     if (S.me) followupStart().catch(logError);
 }
@@ -1941,7 +1934,6 @@ function save() {
 
 async function logout() {
     await saves;
-    await pushForget();
 
     try {
         await demoRequest('/demo/logout', {method: 'POST'});

@@ -7,10 +7,8 @@ use App\Models\User;
 use App\Support\Access;
 use App\Support\DemoData;
 use App\Support\FollowUp;
-use App\Support\PushSender;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Mockery\MockInterface;
 use Tests\TestCase;
 
 class FollowUpTest extends TestCase
@@ -183,58 +181,17 @@ class FollowUpTest extends TestCase
         $this->assertSame([['wa' => 1], 1], [$team['methods'], $team['deals']]);
     }
 
-    public function test_daily_command_fills_the_bell_and_pushes_once_without_customer_names(): void
+    public function test_bell_shows_todays_follow_ups_without_any_server_schedule(): void
     {
-        $user = $this->login('ricky');
+        $this->login('ricky');
         $cust = $this->mine();
         $this->putJson("/demo/followups/$cust/tier", ['tier' => 'platinum'])->assertOk();
         $this->getJson('/demo/alerts')->assertOk()->assertJsonPath('counts.followup_due', 1);
 
-        $this->mock(PushSender::class, fn (MockInterface $mock) => $mock->shouldReceive('send')->once()
-            ->withArgs(fn ($id, $message) => $id === $user->id && $message['title'] === '1 pelanggan perlu di-follow-up hari ini' && $message['body'] === '1 Platinum')
-            ->andReturn(1));
-        $this->artisan('crm:notify-followups')->assertExitCode(0);
-        $this->artisan('crm:notify-followups')->assertExitCode(0);
-
-        $this->getJson('/demo/notifications')->assertOk()->assertJsonCount(1, 'items')->assertJsonPath('unread', 1);
+        $this->getJson('/demo/notifications')->assertOk()->assertJsonCount(1, 'items')->assertJsonPath('unread', 1)
+            ->assertJsonPath('items.0.title', '1 pelanggan perlu di-follow-up hari ini');
         $this->postJson('/demo/notifications/read')->assertNoContent();
         $this->getJson('/demo/notifications')->assertJsonPath('unread', 0);
-    }
-
-    public function test_push_devices_belong_to_the_last_login_and_only_known_services_are_allowed(): void
-    {
-        $device = ['endpoint' => 'https://fcm.googleapis.com/fcm/send/abc', 'keys' => ['p256dh' => 'BKey_-', 'auth' => 'Auth_-']];
-        $this->postJson('/demo/push', $device)->assertUnauthorized();
-
-        $this->login('ricky');
-        foreach (['http://fcm.googleapis.com/x', 'https://127.0.0.1/x', 'https://fcm.googleapis.com.evil.test/x', 'https://evilfcm.googleapis.com/x', 'https://fcm.googleapis.com:8443/x'] as $bad) {
-            $this->postJson('/demo/push', ['endpoint' => $bad] + $device)->assertUnprocessable();
-        }
-        $this->postJson('/demo/push', $device)->assertNoContent();
-
-        $next = $this->login('erpis');
-        $this->postJson('/demo/push', $device)->assertNoContent();
-        $this->assertSame([$next->id], DB::table('crm_push_subscriptions')->pluck('user_id')->all());
-
-        $this->login('ricky');
-        $this->deleteJson('/demo/push', ['endpoint' => $device['endpoint']])->assertNoContent();
-        $this->assertDatabaseCount('crm_push_subscriptions', 1);
-    }
-
-    public function test_password_changes_drop_push_devices_and_owner_sees_who_has_none(): void
-    {
-        $device = ['endpoint' => 'https://fcm.googleapis.com/fcm/send/hp', 'keys' => ['p256dh' => 'BKey_-', 'auth' => 'Auth_-']];
-        $this->login('ricky');
-        $this->postJson('/demo/push', $device)->assertNoContent();
-
-        $this->login('owner1');
-        $devices = fn () => collect($this->getJson('/demo/followups')->json('team'))->pluck('devices', 'id');
-        $this->assertSame([true, false], [$devices()['u-rudi'], $devices()->except('u-rudi')->contains(true)]);
-
-        $password = 'Kunci-Baru-2026!';
-        $this->postJson('/demo/users/u-rudi/password', ['password' => $password, 'password_confirmation' => $password])->assertNoContent();
-        $this->assertDatabaseCount('crm_push_subscriptions', 0);
-        $this->assertFalse($devices()['u-rudi']);
     }
 
     public function test_check_ins_do_not_use_up_the_password_change_limit(): void
