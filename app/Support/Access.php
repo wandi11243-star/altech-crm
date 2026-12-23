@@ -18,6 +18,7 @@ class Access
     public const PAGES = [
         'dash' => 'Dashboard',
         'pelanggan' => 'Pelanggan (CRM)',
+        'followup' => 'Follow-up Pelanggan',
         'kunjungan' => 'Kunjungan Sales',
         'penawaran' => 'Penawaran Proyek',
         'penjualan' => 'Sales Order',
@@ -40,6 +41,7 @@ class Access
     private const DEFAULTS = [
         'dash' => ['owner', 'admin', 'sales', 'gudang', 'checker', 'supir'],
         'pelanggan' => ['owner', 'admin', 'sales'],
+        'followup' => ['owner', 'admin', 'sales'],
         'kunjungan' => ['owner', 'admin', 'sales'],
         'penawaran' => ['owner', 'admin', 'sales'],
         'penjualan' => ['owner', 'admin', 'sales'],

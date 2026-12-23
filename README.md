@@ -38,6 +38,24 @@ Owner mengatur hak akses di **Pengaturan → Hak Akses**: tabel peran × halaman
 - Sidebar bisa diciutkan dan logo kembali ke Dashboard. Di ponsel, menu pindah ke bar bawah, tabel tampil sebagai kartu, dan dialog muncul dari bawah.
 - Aplikasi bisa dipasang (PWA) dari menu browser "Instal aplikasi" atau "Tambahkan ke Layar Utama". PWA butuh HTTPS di server. Service worker hanya menyimpan aset statis, tidak pernah menyimpan data CRM. Ikon ada di `public/pwa/`; jangan pakai nama folder `icons`, karena Apache dan cPanel sudah memakainya sebagai alias.
 
+## Follow-up & notifikasi
+
+- Setiap pelanggan punya piala: Platinum (setiap hari), Gold (7 hari), Silver (14 hari), Bronze (30 hari). Jaraknya diubah di **Pengaturan → Piala & Notif**. Setiap perubahan piala dicatat.
+- Jadwal berikutnya = check-in terakhir + jarak piala. Tanggal janji, bila diisi, menggantikan jadwal itu sampai check-in berikutnya.
+- Check-in WhatsApp, telepon, dan email dicatat di menu **Follow-up Pelanggan**. Kunjungan tetap lewat check-in foto + GPS, dan tercatat sebagai follow-up saat check-out.
+- Rekomendasi langganan lama dihitung dari Sales Order (`App\Support\FollowUp::recommendations`).
+- Sales yang membuka aplikasi lewat HP wajib mengaktifkan notifikasi. Di iPhone, aplikasi harus dipasang ke Layar Utama dulu (iOS 16.4 ke atas).
+
+Notifikasi HP dikirim setiap pukul 08.00 WIB oleh `php artisan crm:notify-followups`. Server perlu **satu cron** (cPanel → Cron Jobs, setiap 5 menit):
+
+```
+*/5 * * * * cd /home/altechkr/altech-crm/current && php artisan schedule:run >/dev/null 2>&1
+```
+
+Ganti `php` dengan nilai `PHP_BIN` bila PHP bawaan server bukan 8.4. Tanpa cron, lonceng di website tetap terisi, tetapi notifikasi HP tidak terkirim. Kunci notifikasi (VAPID) dibuat otomatis dan dienkripsi dengan `APP_KEY`.
+
+Di Windows, pembuatan kunci butuh `OPENSSL_CONF` yang menunjuk ke `extras/ssl/openssl.cnf` di folder PHP.
+
 ## Pemeriksaan keamanan
 
 Hasil terakhir (11 Des 2026) sudah memasukkan perbaikan dari pemindaian sebelumnya:

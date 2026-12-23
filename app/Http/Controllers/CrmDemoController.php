@@ -8,6 +8,7 @@ use App\Models\CrmPayment;
 use App\Models\CrmOrder;
 use App\Models\CrmProduct;
 use App\Support\Access;
+use App\Support\FollowUp;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -225,6 +226,7 @@ class CrmDemoController extends Controller
                 CrmCustomer::replaceCustomers($customers);
             }
             $this->applyRecordChanges($changes);
+            FollowUp::syncVisits($state['visits'] ?? [], $stored['visits'] ?? []);
         });
 
         return response()->json(['version' => $data['version'] + 1]);
