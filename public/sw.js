@@ -41,3 +41,32 @@ self.addEventListener('fetch', event => {
         }))));
     }
 });
+
+/* Notifikasi follow-up dari server. Isinya hanya jumlah, tanpa nama pelanggan. */
+self.addEventListener('push', event => {
+    let data = {};
+    try {
+        data = event.data ? event.data.json() : {};
+    } catch {
+        data = {};
+    }
+    event.waitUntil(Promise.all([
+        self.registration.showNotification(data.title || 'ALTECH CRM', {
+            body: data.body || '',
+            icon: '/pwa/icon-192.png',
+            badge: '/pwa/icon-192.png',
+            tag: 'followup',
+            renotify: true,
+        }),
+        self.clients.matchAll({type: 'window'}).then(list => list.forEach(client => client.postMessage({type: 'push'}))),
+    ]));
+});
+
+self.addEventListener('notificationclick', event => {
+    event.notification.close();
+    event.waitUntil(self.clients.matchAll({type: 'window', includeUncontrolled: true}).then(list => {
+        if (!list.length) return self.clients.openWindow('/?go=followup');
+        list[0].postMessage({type: 'open'});
+        return list[0].focus();
+    }));
+});

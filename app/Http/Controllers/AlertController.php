@@ -6,8 +6,11 @@ use App\Models\CrmCustomer;
 use App\Models\CrmInvoice;
 use App\Models\CrmOrder;
 use App\Models\CrmPayment;
+use App\Support\Access;
+use App\Support\FollowUp;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Bahan badge menu dan reminder dashboard. Daftar dibatasi karena
@@ -23,6 +26,13 @@ class AlertController extends Controller
         abort_unless($user?->crm_id, 403);
         $role = $user->role;
         $counts = [];
+
+        if (Access::can($user, 'followup')) {
+            $due = FollowUp::due(FollowUp::board($user));
+            $counts['followup_due'] = $due->count();
+            $counts['followup_late'] = $due->where('late', '>', 0)->count();
+        }
+        $counts['unread'] = DB::table('crm_notifications')->where('user_id', $user->id)->whereNull('read_at')->count();
 
         $invoices = collect();
         if (in_array($role, ['owner', 'admin', 'sales'], true)) {

@@ -2,6 +2,7 @@
 
 /* Kelas di crm-demo.js dibentuk di browser, jadi file itu ikut dipindai. */
 @source '../../public/crm-demo.js';
+@source '../../public/crm-followup.js';
 @source '../views';
 /* Kelas yang namanya dirangkai saat runtime. */
 @source inline('bg-{ok,warn,bad,info,blue}');

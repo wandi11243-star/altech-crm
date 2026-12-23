@@ -7,6 +7,8 @@ use App\Http\Controllers\CatalogPageController;
 use App\Http\Controllers\CrmDemoController;
 use App\Http\Controllers\CustomerPageController;
 use App\Http\Controllers\FinancePageController;
+use App\Http\Controllers\FollowUpController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderPageController;
 use App\Http\Controllers\PasswordController;
 use App\Http\Controllers\RecordsController;
@@ -19,6 +21,17 @@ if (app()->environment('local', 'testing') || config('app.crm_enabled')) {
     Route::get('/demo/orders', OrderPageController::class);
     Route::get('/demo/invoices', [FinancePageController::class, 'invoices']);
     Route::get('/demo/payments', [FinancePageController::class, 'payments']);
+    // Awalan di throttle memisahkan hitungannya dari rute lain milik pengguna yang sama.
+    Route::get('/demo/followups', [FollowUpController::class, 'index']);
+    Route::post('/demo/followups', [FollowUpController::class, 'store'])->middleware('throttle:60,1,followup');
+    Route::get('/demo/followups/{cust}', [FollowUpController::class, 'show']);
+    Route::put('/demo/followups/{cust}/tier', [FollowUpController::class, 'tier']);
+    Route::get('/demo/notifications', [NotificationController::class, 'index']);
+    Route::post('/demo/notifications/read', [NotificationController::class, 'read']);
+    Route::get('/demo/push', [NotificationController::class, 'key']);
+    Route::post('/demo/push', [NotificationController::class, 'subscribe'])->middleware('throttle:20,1,push');
+    Route::delete('/demo/push', [NotificationController::class, 'unsubscribe']);
+    Route::post('/demo/push/test', [NotificationController::class, 'test'])->middleware('throttle:3,1,push-test');
     Route::get('/demo/alerts', AlertController::class);
     Route::get('/demo/access', [AccessController::class, 'show']);
     Route::put('/demo/access', [AccessController::class, 'update']);

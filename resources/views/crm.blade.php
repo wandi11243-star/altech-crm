@@ -22,6 +22,7 @@
 <div id="modalRoot"></div>
 <div id="toastRoot" role="status" aria-live="polite" class="fixed bottom-24 md:bottom-5 left-1/2 -translate-x-1/2 z-[60] flex flex-col gap-2 items-center w-max max-w-[calc(100vw-2rem)]"></div>
 <div id="printArea"></div>
+<script src="/crm-followup.js?v={{ substr(md5_file(public_path('crm-followup.js')), 0, 12) }}" nonce="{{ Vite::cspNonce() }}"></script>
 <script src="/crm-demo.js?v={{ substr(md5_file(public_path('crm-demo.js')), 0, 12) }}" nonce="{{ Vite::cspNonce() }}"></script>
 </body>
 </html>

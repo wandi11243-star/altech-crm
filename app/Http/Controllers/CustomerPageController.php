@@ -5,7 +5,10 @@ namespace App\Http\Controllers;
 use App\Support\Access;
 use App\Models\CrmCustomer;
 use Illuminate\Database\Eloquent\Builder;
+use App\Support\FollowUp;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class CustomerPageController extends Controller
 {
@@ -17,6 +20,7 @@ class CustomerPageController extends Controller
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:150'],
             'page' => ['sometimes', 'integer', 'min:1'],
+            'tier' => ['nullable', Rule::in([...array_keys(FollowUp::TIERS), 'none'])],
         ]);
 
         $query = CrmCustomer::query()->select(CrmCustomer::CARD_FIELDS)->orderBy('position');
@@ -32,6 +36,16 @@ class CustomerPageController extends Controller
             });
         }
 
-        return response()->json($query->paginate(20, page: $filters['page'] ?? 1));
+        if (($filters['tier'] ?? null) === 'none') {
+            $query->whereNotIn('id', DB::table('crm_follow_states')->whereNotNull('tier')->select('cust'));
+        } elseif (filled($filters['tier'] ?? null)) {
+            $query->whereIn('id', DB::table('crm_follow_states')->where('tier', $filters['tier'])->select('cust'));
+        }
+
+        $page = $query->paginate(20, page: $filters['page'] ?? 1);
+        $tiers = DB::table('crm_follow_states')->whereIn('cust', $page->pluck('id'))->pluck('tier', 'cust');
+        $page->each(fn (CrmCustomer $c) => $c->setAttribute('tier', $tiers->get($c->id)));
+
+        return response()->json($page);
     }
 }

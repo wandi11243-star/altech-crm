@@ -35,7 +35,7 @@ class DemoData
     }
 
     /** Tabel data CRM yang dikosongkan oleh wipe(); urutan anak sebelum induk. */
-    public const DATA_TABLES = ['crm_order_items', 'crm_orders', 'crm_invoices', 'crm_payments', 'crm_customers', 'crm_products'];
+    public const DATA_TABLES = ['crm_follow_ups', 'crm_follow_states', 'crm_tier_logs', 'crm_notifications', 'crm_order_items', 'crm_orders', 'crm_invoices', 'crm_payments', 'crm_customers', 'crm_products'];
 
     /** Bagian snapshot yang dipertahankan saat wipe(): akun, pengaturan, dan penomoran. */
     public const KEPT_STATE = ['users', 'settings', 'seq', 'me'];
@@ -158,6 +158,7 @@ class DemoData
                 CrmInvoice::replaceAll($invoices);
                 CrmPayment::replaceAll($payments);
                 CrmInvoice::recalculate();
+                FollowUp::syncVisits($data['visits'] ?? []);
             }
             $row = DB::table('crm_demo_states')->lockForUpdate()->find(1);
             $state = json_decode($row->payload, true, flags: JSON_THROW_ON_ERROR);
