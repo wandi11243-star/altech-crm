@@ -34,8 +34,6 @@ class PasswordController extends Controller
             ]);
             // Sesi lain milik akun ini dikeluarkan; sesi yang sedang dipakai tetap masuk.
             DB::table('sessions')->where('user_id', $user->id)->where('id', '!=', $request->session()->getId())->delete();
-            // HP yang hilang atau dipinjam tidak boleh terus menerima notifikasi akun ini.
-            DB::table('crm_push_subscriptions')->where('user_id', $user->id)->delete();
         });
 
         return response()->noContent();
@@ -65,7 +63,6 @@ class PasswordController extends Controller
                 $sessions->where('id', '!=', $request->session()->getId());
             }
             $sessions->delete();
-            DB::table('crm_push_subscriptions')->where('user_id', $target->id)->delete();
         });
 
         return response()->noContent();

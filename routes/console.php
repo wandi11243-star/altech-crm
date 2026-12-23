@@ -1,12 +1,7 @@
 <?php
 
-use App\Models\User;
 use App\Support\DemoData;
-use App\Support\FollowUp;
-use App\Support\PushSender;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('crm:install {--password-stdin : Baca kata sandi awal dari input standar}', function () {
     if (DemoData::isInstalled()) {
@@ -62,28 +57,3 @@ Artisan::command('crm:wipe-data {--force : Wajib, tanda bahwa penghapusan memang
 
     return 0;
 })->purpose('Kosongkan semua data CRM, sisakan akun, pengaturan, dan hak akses');
-
-Artisan::command('crm:notify-followups', function (PushSender $push) {
-    $today = today()->toDateString();
-    foreach (User::query()->whereNotNull('crm_id')->get() as $user) {
-        $key = ['user_id' => $user->id, 'day' => $today];
-        // Sudah terkirim hari ini: menjalankan ulang tidak mengirim dobel.
-        if (DB::table('crm_notifications')->where($key)->whereNotNull('pushed_at')->exists()) {
-            continue;
-        }
-        if (! $digest = FollowUp::digest($user)) {
-            continue;
-        }
-        DB::table('crm_notifications')->updateOrInsert($key, $digest);
-        $sent = $push->send($user->id, $digest + ['go' => 'followup']);
-        if ($sent) {
-            DB::table('crm_notifications')->where($key)->update(['pushed_at' => now()]);
-        }
-        $this->line("{$user->username}: {$digest['title']} ({$sent} perangkat)");
-    }
-
-    return 0;
-})->purpose('Kirim ringkasan follow-up hari ini ke lonceng dan HP setiap pengguna');
-
-// Butuh cron di server: lihat README, bagian Follow-up & notifikasi.
-Schedule::command('crm:notify-followups')->dailyAt('08:00')->withoutOverlapping();

@@ -44,17 +44,8 @@ Owner mengatur hak akses di **Pengaturan → Hak Akses**: tabel peran × halaman
 - Jadwal berikutnya = check-in terakhir + jarak piala. Tanggal janji, bila diisi, menggantikan jadwal itu sampai check-in berikutnya.
 - Check-in WhatsApp, telepon, dan email dicatat di menu **Follow-up Pelanggan**. Kunjungan tetap lewat check-in foto + GPS, dan tercatat sebagai follow-up saat check-out.
 - Rekomendasi langganan lama dihitung dari Sales Order (`App\Support\FollowUp::recommendations`).
-- Sales yang membuka aplikasi lewat HP wajib mengaktifkan notifikasi. Di iPhone, aplikasi harus dipasang ke Layar Utama dulu (iOS 16.4 ke atas).
 
-Notifikasi HP dikirim setiap pukul 08.00 WIB oleh `php artisan crm:notify-followups`. Server perlu **satu cron** (cPanel → Cron Jobs, setiap 5 menit):
-
-```
-*/5 * * * * cd /home/altechkr/altech-crm/current && php artisan schedule:run >/dev/null 2>&1
-```
-
-Ganti `php` dengan nilai `PHP_BIN` bila PHP bawaan server bukan 8.4. Tanpa cron, lonceng di website tetap terisi, tetapi notifikasi HP tidak terkirim. Kunci notifikasi (VAPID) dibuat otomatis dan dienkripsi dengan `APP_KEY`.
-
-Di Windows, pembuatan kunci butuh `OPENSSL_CONF` yang menunjuk ke `extras/ssl/openssl.cnf` di folder PHP.
+Pengingat tampil di lonceng website dan dihitung saat aplikasi dibuka, jadi tidak butuh cron atau layanan tambahan di server.
 
 ## Pemeriksaan keamanan
 
