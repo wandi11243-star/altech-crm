@@ -81,6 +81,7 @@ class CrmDemoController extends Controller
         return response()->json([
             'state' => $state,
             'version' => $row->version,
+            'nonaktif' => DB::table('users')->whereNotNull('disabled_at')->pluck('crm_id'),
             'me' => [
                 'id' => $request->user()->crm_id,
                 'nama' => $request->user()->name,
@@ -97,7 +98,8 @@ class CrmDemoController extends Controller
             'password' => ['required', 'string', 'max:255'],
         ]);
 
-        if (! Auth::attempt($credentials)) {
+        // Akun nonaktif ditolak dengan pesan yang sama supaya tidak membocorkan akun mana yang ada.
+        if (! Auth::attempt($credentials + ['disabled_at' => null])) {
             return response()->json(['message' => 'Username atau password salah.'], 422);
         }
 
