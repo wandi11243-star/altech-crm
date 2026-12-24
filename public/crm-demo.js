@@ -276,6 +276,9 @@ function csvCopy(){const box=$('#csv-out');box.select();navigator.clipboard.writ
 const CALLS={
   pwSelf:()=>pwForm(null),
   pwUser:el=>pwForm(el.dataset.arg),
+  userAdd:()=>userForm(),
+  userStatus:el=>userChange(el.dataset.arg,false),
+  userDelete:el=>userChange(el.dataset.arg,true),
   close:()=>closeModal(),
   reloadPage:()=>location.reload(),
   accountOpen:()=>modal(esc(S.me.nama),`<p class="text-sm text-slate mb-4">${ROLES[S.me.role].t}</p><div class="grid gap-2"><button data-call="pwSelf" class="w-full border border-line font-semibold py-2.5 rounded-lg">Ganti password</button><button data-call="logout" class="w-full border border-line text-bad font-semibold py-2.5 rounded-lg">Keluar</button></div>`),
@@ -934,13 +937,14 @@ function setUmum(){const s=S.settings;return `<div class="grid lg:grid-cols-2 ga
   ${panel('Pajak & kebijakan approval',`${fld('Tarif PPN (%)',inp('st-ppn','type=number step=0.01 value="'+s.ppn+'"'))}<p class="text-xs text-slate -mt-2 mb-3">Harga katalog = sebelum PPN. Tarif berlaku untuk order/penawaran baru.</p><label class="flex items-center gap-2 text-sm mb-4"><input id="st-kwa" type="checkbox" ${s.kreditWajibApproval?'checked':''} class="w-4 h-4"> Semua order kredit wajib approval Owner (meski dalam limit)</label><button data-act="set-pajak" class="bg-navy text-white font-semibold py-2.5 px-4 rounded-lg text-sm">Simpan</button>`)}</div>`;}
 function setHarga(){const all=['owner','admin','sales'];return `<div class="grid lg:grid-cols-3 gap-4"><div class="lg:col-span-2">${panel('Grup harga — diskon standar dari pricelist (%)',`<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-xs text-slate border-b border-line"><th class="text-left py-2">Grup</th>${['Hisense','Philips','Siemens'].map(b=>`<th class="text-right py-2">${b}</th>`).join('')}</tr></thead><tbody>${S.settings.grup.map(g=>`<tr class="border-b border-line"><td class="py-2 font-medium">${esc(g.nama)}<div class="text-[11px] text-slate">${S.customers.filter(c=>c.grup===g.id).length} pelanggan</div></td>${['Hisense','Philips','Siemens'].map(b=>`<td class="py-2 text-right"><input data-gd="${g.id}|${b}" type="number" step="0.5" value="${g.disc[b]||0}" class="w-20 text-right rounded-lg border border-line bg-cream px-2 py-1 text-sm"></td>`).join('')}</tr>`).join('')}</tbody></table></div><button data-act="set-grup" class="mt-3 bg-navy text-white font-semibold py-2 px-4 rounded-lg text-sm">Simpan diskon</button><p class="text-xs text-slate mt-2">Harga jual otomatis = pricelist × (1 − diskon grup). Diskon di atas angka ini → wajib approval Owner.</p>`)}</div>
   ${panel('Siapa boleh ubah harga',`<p class="text-sm text-slate mb-3">Peran yang boleh ubah pricelist & mengetik harga net langsung tanpa approval.</p><div class="space-y-2">${all.map(r=>`<label class="flex items-center gap-2 text-sm"><input type="checkbox" data-act="prole-toggle:${r}" ${S.settings.priceRoles.includes(r)?'checked':''} class="w-4 h-4"> ${ROLES[r].t}</label>`).join('')}</div>`)}</div>`;}
-function setTim(){return `${sTitle('Tim & Peran')}<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-4">${Object.entries(ROLES).map(([k,r])=>`<div class="bg-paper border border-line rounded-xl p-3 flex gap-3"><div class="w-8 h-8 rounded-full ${r.c} shrink-0"></div><div><div class="font-semibold text-sm">${r.t} <span class="text-xs text-slate">(${S.users.filter(u=>u.role===k).length})</span></div><div class="text-xs text-slate">${r.d}</div></div></div>`).join('')}</div>
-  ${table(['Nama','Username','Peran',''],S.users.map(u=>`<tr class="border-b border-line last:border-0">${td(esc(u.nama),'font-medium')}${td(esc(u.user),'font-mono text-xs')}${td(ROLES[u.role].t)}${td(`<div class="flex gap-1 justify-end">${S.me.role==='owner'?`<button data-call="pwUser" data-arg="${esc(u.id)}" class="text-xs font-semibold border border-line text-ink hover:bg-cream rounded-md px-2.5 py-1 whitespace-nowrap">Ganti password</button>`:''}</div>`,'text-right')}</tr>`).join(''))}`;}
+function setTim(){return `${sTitle('Tim & Peran',S.me.role==='owner'?'<button data-call="userAdd" class="bg-blue text-white hover:bg-blue2 text-sm font-semibold px-3.5 py-2 rounded-lg whitespace-nowrap">+ Tambah Pengguna</button>':'')}<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-4">${Object.entries(ROLES).map(([k,r])=>`<div class="bg-paper border border-line rounded-xl p-3 flex gap-3"><div class="w-8 h-8 rounded-full ${r.c} shrink-0"></div><div><div class="font-semibold text-sm">${r.t} <span class="text-xs text-slate">(${S.users.filter(u=>u.role===k).length})</span></div><div class="text-xs text-slate">${r.d}</div></div></div>`).join('')}</div>
+  ${table(['Nama','Username','Peran',''],S.users.map(u=>`<tr class="border-b border-line last:border-0">${td(esc(u.nama)+(NONAKTIF.has(u.id)?' <span class="text-[11px] font-semibold text-bad bg-bad/10 rounded px-1.5 py-0.5">Nonaktif</span>':''),'font-medium')}${td(esc(u.user),'font-mono text-xs')}${td(ROLES[u.role].t)}${td(`<div class="flex flex-wrap gap-1 justify-end">${S.me.role==='owner'?`<button data-call="pwUser" data-arg="${esc(u.id)}" class="text-xs font-semibold border border-line text-ink hover:bg-cream rounded-md px-2.5 py-1 whitespace-nowrap">${u.id===S.me.id?'Ganti password':'Buat password baru'}</button>${u.id===S.me.id?'':`<button data-call="userStatus" data-arg="${esc(u.id)}" class="text-xs font-semibold border border-line text-ink hover:bg-cream rounded-md px-2.5 py-1 whitespace-nowrap">${NONAKTIF.has(u.id)?'Aktifkan':'Nonaktifkan'}</button><button data-call="userDelete" data-arg="${esc(u.id)}" class="text-xs font-semibold border border-bad/30 text-bad hover:bg-cream rounded-md px-2.5 py-1 whitespace-nowrap">Hapus</button>`}`:''}</div>`,'text-right')}</tr>`).join(''))}`;}
 function pwField(id,label,auto){return `<div class="mb-3"><label for="${id}" class="text-xs font-semibold text-slate block mb-1">${label}</label><input id="${id}" type="password" autocomplete="${auto}" class="w-full rounded-lg border border-line bg-cream px-3 py-2 text-sm"></div>`;}
 function pwForm(crmId){
   const other=crmId&&crmId!==S.me.id?S.users.find(u=>u.id===crmId):null;
-  modal(other?`Ganti password ${esc(other.nama)}`:'Ganti password',`<form id="pw-form" data-for="${esc(other?other.id:'')}" novalidate>
-    ${other?`<p class="text-sm text-slate mb-3">Password baru untuk <b>${esc(other.nama)}</b> (${esc(other.user)}). Semua sesi login akun itu akan dikeluarkan.</p>`:pwField('pw-cur','Password saat ini','current-password')}
+  if(other){pwReset(other);return;}
+  modal('Ganti password',`<form id="pw-form" novalidate>
+    ${pwField('pw-cur','Password saat ini','current-password')}
     ${pwField('pw-new','Password baru (minimal 8 karakter)','new-password')}
     ${pwField('pw-new2','Ulangi password baru','new-password')}
     <label class="flex items-center gap-2 text-xs text-slate mb-3"><input id="pw-show" type="checkbox"> Tampilkan password</label>
@@ -948,21 +952,94 @@ function pwForm(crmId){
     <div class="flex gap-2"><button type="button" data-call="close" class="flex-1 border border-line rounded-lg py-2.5 font-semibold">Batal</button><button type="submit" class="flex-1 bg-navy text-white rounded-lg py-2.5 font-semibold">Simpan password</button></div></form>`);
   $('#pw-show').onchange=e=>['pw-cur','pw-new','pw-new2'].forEach(i=>{const el=document.getElementById(i);if(el)el.type=e.target.checked?'text':'password';});
   $('#pw-form').onsubmit=e=>{e.preventDefault();pwSave(e.target.querySelector('button[type=submit]')).catch(logError);};
-  (document.getElementById('pw-cur')||$('#pw-new')).focus();
+  $('#pw-cur').focus();
+}
+function pwShown(title,username,password){
+  modal(title,`<p class="text-sm text-slate mb-3">Catat atau kirim sekarang. Setelah ditutup, password ini tidak bisa dilihat lagi.</p>
+    <div class="text-xs text-slate">Username</div><div class="font-mono mb-2">${esc(username)}</div>
+    <div class="text-xs text-slate">Password</div><div class="font-mono text-xl select-all break-all bg-cream border border-line rounded-lg px-3 py-2 mb-4">${esc(password)}</div>
+    <button type="button" data-call="close" class="w-full bg-navy text-white rounded-lg py-2.5 font-semibold">Selesai</button>`);
+}
+/* Owner menambah akun anggota tim; password dibuat server dan tampil satu kali. */
+function userForm(){
+  const box='w-full rounded-lg border border-line bg-cream px-3 py-2 text-sm';
+  modal('Tambah Pengguna',`<form id="user-form" novalidate>
+    ${fld('Nama',`<input id="us-name" maxlength="100" autocomplete="off" class="${box}">`)}
+    ${fld('Username (untuk login)',`<input id="us-user" maxlength="30" autocomplete="off" autocapitalize="none" placeholder="mis. sari" class="${box}">`)}
+    ${fld('Peran',`<select id="us-role" class="${box}">${Object.entries(ROLES).map(([k,r])=>`<option value="${k}" ${k==='sales'?'selected':''}>${r.t} · ${r.d}</option>`).join('')}</select>`)}
+    ${pwField('pw-cur','Password Anda','current-password')}
+    <div id="pw-err" role="alert" class="text-xs text-bad min-h-[1rem] mb-2"></div>
+    <div class="flex gap-2"><button type="button" data-call="close" class="flex-1 border border-line rounded-lg py-2.5 font-semibold">Batal</button><button type="submit" class="flex-1 bg-navy text-white rounded-lg py-2.5 font-semibold">Buat akun</button></div></form>`);
+  $('#user-form').onsubmit=async e=>{
+    e.preventDefault();
+    const button=e.target.querySelector('button[type=submit]'),err=$('#pw-err');
+    const body={name:$('#us-name').value.trim(),username:$('#us-user').value.trim().toLowerCase(),role:$('#us-role').value,current_password:$('#pw-cur').value};
+    if(!body.name||!body.username||!body.current_password){err.textContent='Isi nama, username, dan password Anda.';return;}
+    button.disabled=true;err.textContent='';
+    try{
+      const result=await demoRequest('/demo/users',{method:'POST',body:JSON.stringify(body)});
+      S.users.push(result.user);renderModule();
+      pwShown(`Akun ${esc(result.user.nama)} dibuat`,result.user.user,result.password);
+    }catch(error){err.textContent=error.message;button.disabled=false;}
+  };
+  $('#us-name').focus();
+}
+/* Nonaktifkan, aktifkan, atau hapus akun; selalu minta password Owner. */
+function userChange(id,remove){
+  const user=S.users.find(u=>u.id===id),activate=NONAKTIF.has(id);
+  const [label,note]=remove?['Hapus akun','Akun dihapus permanen. Hanya bisa untuk akun yang belum punya data apa pun.']
+    :activate?['Aktifkan','Akun ini bisa login lagi.']
+    :['Nonaktifkan','Akun langsung keluar dan tidak bisa login. Nama dan riwayatnya tetap ada, dan bisa diaktifkan lagi. Pelanggannya tetap atas nama akun ini sampai dipindahkan.'];
+  modal(`${label} · ${esc(user.nama)}`,`<form id="user-form" novalidate><p class="text-sm text-slate mb-3">${note}</p>
+    ${pwField('pw-cur','Password Anda','current-password')}
+    <div id="pw-err" role="alert" class="text-xs text-bad min-h-[1rem] mb-2"></div>
+    <div class="flex gap-2"><button type="button" data-call="close" class="flex-1 border border-line rounded-lg py-2.5 font-semibold">Batal</button><button type="submit" class="flex-1 ${remove||!activate?'bg-red':'bg-navy'} text-white rounded-lg py-2.5 font-semibold">${label}</button></div></form>`);
+  $('#user-form').onsubmit=async e=>{
+    e.preventDefault();
+    const button=e.target.querySelector('button[type=submit]'),err=$('#pw-err'),mine=$('#pw-cur').value;
+    if(!mine){err.textContent='Isi password Anda.';return;}
+    button.disabled=true;err.textContent='';
+    try{
+      const url=`/demo/users/${encodeURIComponent(id)}`;
+      await demoRequest(remove?url:url+'/status',{method:remove?'DELETE':'PUT',body:JSON.stringify(remove?{current_password:mine}:{current_password:mine,active:activate})});
+      if(remove)S.users=S.users.filter(u=>u.id!==id);
+      else if(activate)NONAKTIF.delete(id);
+      else NONAKTIF.add(id);
+      closeModal();renderModule();toast(remove?'Akun dihapus':activate?'Akun diaktifkan':'Akun dinonaktifkan');
+    }catch(error){err.textContent=error.message;button.disabled=false;}
+  };
+  $('#pw-cur').focus();
+}
+/* Owner membuatkan password baru untuk anggota tim: wajib password Owner, hasilnya tampil satu kali. */
+function pwReset(user){
+  modal(`Password baru ${esc(user.nama)}`,`<form id="pw-form" novalidate>
+    <p class="text-sm text-slate mb-3">Sistem membuat password baru untuk <b>${esc(user.nama)}</b> (${esc(user.user)}) dan menampilkannya satu kali. Password lamanya tidak berlaku lagi dan akunnya dikeluarkan.</p>
+    ${pwField('pw-cur','Password Anda','current-password')}
+    <div id="pw-err" role="alert" class="text-xs text-bad min-h-[1rem] mb-2"></div>
+    <div class="flex gap-2"><button type="button" data-call="close" class="flex-1 border border-line rounded-lg py-2.5 font-semibold">Batal</button><button type="submit" class="flex-1 bg-navy text-white rounded-lg py-2.5 font-semibold">Buat password</button></div></form>`);
+  $('#pw-form').onsubmit=async e=>{
+    e.preventDefault();
+    const button=e.target.querySelector('button[type=submit]'),err=$('#pw-err'),mine=$('#pw-cur').value;
+    if(!mine){err.textContent='Isi password Anda.';return;}
+    button.disabled=true;err.textContent='';
+    try{
+      const result=await demoRequest(`/demo/users/${encodeURIComponent(user.id)}/password`,{method:'POST',body:JSON.stringify({current_password:mine})});
+      pwShown(`Password baru ${esc(user.nama)}`,user.user,result.password);
+    }catch(error){err.textContent=error.message;button.disabled=false;}
+  };
+  $('#pw-cur').focus();
 }
 async function pwSave(button){
-  const form=$('#pw-form'),err=$('#pw-err'),target=form.dataset.for;
+  const err=$('#pw-err');
   const cur=document.getElementById('pw-cur'),pw=$('#pw-new').value,pw2=$('#pw-new2').value;
   err.textContent='';
-  if(cur&&!cur.value){err.textContent='Isi password saat ini.';return;}
+  if(!cur.value){err.textContent='Isi password saat ini.';return;}
   if(pw.length<8){err.textContent='Password baru minimal 8 karakter.';return;}
   if(pw!==pw2){err.textContent='Ulangi password baru dengan sama persis.';return;}
   button.disabled=true;
   try{
-    const body={password:pw,password_confirmation:pw2};
-    if(!target)body.current_password=cur.value;
-    await demoRequest(target?`/demo/users/${encodeURIComponent(target)}/password`:'/demo/password',{method:'POST',body:JSON.stringify(body)});
-    closeModal();toast(target?'Password pengguna diganti':'Password Anda diganti');
+    await demoRequest('/demo/password',{method:'POST',body:JSON.stringify({current_password:cur.value,password:pw,password_confirmation:pw2})});
+    closeModal();toast('Password Anda diganti');
   }catch(error){err.textContent=error.message;button.disabled=false;}
 }
 function setMobil(){return `${sTitle('Armada',btn('+ Tambah Mobil','veh-new',BP))}<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">${S.vehicles.map(v=>`<div class="bg-paper border border-line rounded-xl p-4"><div class="flex justify-between items-start gap-3"><div><div class="font-semibold font-mono">${esc(v.plat)}</div><div class="text-xs text-slate">${esc(v.jenis)} · ${esc(v.kapasitas||'-')}</div></div><span class="text-xs px-2 py-0.5 rounded ${v.status==='tersedia'?'bg-ok/15 text-ok':'bg-warn/15 text-warn'}">${v.status}</span></div><div class="flex gap-2 mt-3">${sbtn('Edit','veh-edit:'+v.id)}${sbtn(v.status==='tersedia'?'Set dipakai':'Set tersedia','veh-toggle:'+v.id)}${sbtn('Hapus','veh-del:'+v.id,'text-bad border border-bad/30')}</div></div>`).join('')}</div>`;}
@@ -1118,7 +1195,7 @@ function runAct(cmd,arg){
 /* ---- Pelanggan ---- */
 let custKtp=null,custNpwp=null;
 function custForm(id){window.__visitCust=null;const c=id?cust(id):null;custKtp=c&&c.ktpFoto?c.ktpFoto.name:null;custNpwp=c&&c.npwpFoto?c.npwpFoto.name:null;
-  const so=S.users.filter(u=>u.role==='sales').map(u=>[u.id,u.nama]);const v=k=>c?esc(c[k]||''):'';
+  const so=S.users.filter(u=>u.role==='sales'&&(!NONAKTIF.has(u.id)||u.id===c?.pic)).map(u=>[u.id,u.nama]);const v=k=>c?esc(c[k]||''):'';
   modal(id?'Edit Pelanggan':'Daftar Pelanggan Baru',`<div class="bg-skysoft text-blue2 text-xs rounded-lg p-2.5 mb-4">Wajib foto <b>KTP pemilik</b> atau <b>NPWP perusahaan</b> (untuk faktur pajak & verifikasi kredit). Limit & TOP diusulkan sales lalu disetujui Owner.</div>
     ${fld('Nama toko / perusahaan',inp('f-nama','value="'+v('nama')+'"'))}
     <div class="grid sm:grid-cols-3 gap-3">${fld('Tipe',sel('f-tipe',S.settings.tipeCust.map(k=>[k,k]),c?c.tipe:S.settings.tipeCust[0]))}${fld('Grup harga',sel('f-grup',S.settings.grup.map(g=>[g.id,g.nama]),c?c.grup:'dealer'))}${fld('Area',sel('f-area',S.settings.area.map(k=>[k,k]),c?c.area:''))}</div>
@@ -1390,6 +1467,8 @@ const pChip=p=>{const s=planStatus(p);return `<span class="inline-block px-2 py-
 const pName=p=>p.cust?cust(p.cust).nama:((p.baru&&p.baru.nama)||'-');
 const activeVisit=sid=>S.visits.find(v=>v.sales===sid&&v.status==='berlangsung');
 const salesList=()=>S.users.filter(u=>u.role==='sales');
+/* Untuk pilihan penugasan baru: akun nonaktif tidak ditawarkan. */
+const activeSales=()=>salesList().filter(u=>!NONAKTIF.has(u.id));
 function visitFlags(v){const f=[];const d=vDur(v);if(d!=null&&d<5)f.push('Durasi < 5 menit');if(v.cin&&!v.cin.lok)f.push('Tanpa GPS');if(v.cin&&v.cin.fotoAge)f.push('Foto bukan diambil saat itu ('+v.cin.fotoAge+')');const c=v.cust?cust(v.cust):null;if(c&&c.lok&&v.cin&&v.cin.lok){const k=distKm(pLL(c.lok),pLL(v.cin.lok));if(k!=null&&k>1)f.push(`Lokasi ${k.toFixed(1)} km dari toko`);}if(v.cin&&!v.cin.foto&&!v.cin.fotoName)f.push('Tanpa foto');return f;}
 
 
@@ -1598,8 +1677,8 @@ function visitView(id){const v=S.visits.find(x=>x.id===id);if(!v)return;const c=
     ${f.length?`<div class="mt-3 bg-warn/10 border border-warn/30 rounded-lg p-2.5 text-xs text-warn"><b>Perlu dicek:</b> ${esc(f.join(' · '))}</div>`:''}
     <div class="flex gap-2 mt-4 flex-wrap">${v.status==='berlangsung'&&S.me.id===v.sales?`<button data-call="visitEnd" data-arg="${v.id}" class="flex-1 bg-red text-white font-semibold py-2 rounded-lg text-sm">Check-out</button>`:''}${v.tipe==='baru'&&!v.cust&&['sales','admin','owner'].includes(S.me.role)?`<button data-call="regFromVisit" data-arg="${v.id}" class="flex-1 bg-navy text-white font-semibold py-2 rounded-lg text-sm">Daftarkan jadi pelanggan</button>`:''}${c&&c.status==='aktif'&&!o&&S.me.role!=='admin'&&v.status==='selesai'?`<button data-call="visitOrder" data-arg="${c.id}" data-visit="${v.id}" class="flex-1 border border-line font-semibold py-2 rounded-lg text-sm">+ Sales Order dari kunjungan ini</button>`:''}</div></div></div>`,{xl:true});}
 function regFromVisit(id){const v=S.visits.find(x=>x.id===id);closeModal();custForm(null);window.__visitCust=id;const b=v.baru||{};const set=(k,x)=>{const e=$('#'+k);if(e&&x)e.value=x;};set('f-nama',b.nama);set('f-alamat',b.alamat);set('f-kontak',b.kontak);set('f-hp',b.hp);set('f-area',b.area);set('f-pic',v.sales);}
-function planForm(tgl,o){o=o||{};const role=S.me.role;const sid=o.s||(role==='sales'?S.me.id:(KV.sales||salesList()[0].id));
-  modal('Rencana Kunjungan',`<div class="grid grid-cols-2 gap-3">${role==='sales'?'':fld('Sales',sel('pl-s',salesList().map(u=>[u.id,u.nama]),sid))}${fld('Tanggal',inp('pl-t','type=date value='+(tgl||today())))}</div>
+function planForm(tgl,o){o=o||{};const role=S.me.role;const sid=o.s||(role==='sales'?S.me.id:(KV.sales||activeSales()[0]?.id));
+  modal('Rencana Kunjungan',`<div class="grid grid-cols-2 gap-3">${role==='sales'?'':fld('Sales',sel('pl-s',activeSales().map(u=>[u.id,u.nama]),sid))}${fld('Tanggal',inp('pl-t','type=date value='+(tgl||today())))}</div>
     <div class="flex gap-2 mb-3"><label class="flex-1 border border-line rounded-lg p-2 text-sm flex items-center gap-2"><input type="radio" name="pt" value="lama" checked> Toko lama</label><label class="flex-1 border border-line rounded-lg p-2 text-sm flex items-center gap-2"><input type="radio" name="pt" value="baru"> Toko baru / prospek</label></div>
     <div id="pl-lama">${fld('Pelanggan',`<select id="pl-c" class="w-full rounded-lg border border-line bg-cream px-3 py-2 text-sm"></select>`)}<div id="pl-ci" class="text-xs text-slate -mt-2 mb-3"></div></div>
     <div id="pl-baru" class="hidden grid grid-cols-2 gap-3">${fld('Nama toko',inp('pl-n'))}${fld('Area',sel('pl-a',S.settings.area.map(a=>[a,a])))}</div>
@@ -1842,6 +1921,7 @@ function recordChanges() {
 }
 
 let version = 0;
+let NONAKTIF = new Set();
 let savedProducts;
 let savedCustomers;
 let saves = Promise.resolve();
@@ -1876,6 +1956,7 @@ async function load() {
     S = result.state || {};
     S.me = result.me || null;
     version = result.version || 0;
+    NONAKTIF = new Set(result.nonaktif || []);
     savedProducts = JSON.stringify(S.products);
     savedCustomers = JSON.stringify(S.customers);
     resetRecords();

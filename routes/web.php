@@ -13,6 +13,7 @@ use App\Http\Controllers\OrderPageController;
 use App\Http\Controllers\PasswordController;
 use App\Http\Controllers\RecordsController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
 if (app()->environment('local', 'testing') || config('app.crm_enabled')) {
@@ -42,7 +43,10 @@ if (app()->environment('local', 'testing') || config('app.crm_enabled')) {
     Route::get('/demo', [CrmDemoController::class, 'load']);
     Route::post('/demo/login', [CrmDemoController::class, 'login'])->middleware('throttle:10,1');
     Route::post('/demo/password', [PasswordController::class, 'updateOwn'])->middleware('throttle:6,1');
-    Route::post('/demo/users/{crmId}/password', [PasswordController::class, 'resetUser'])->middleware('throttle:20,1');
+    Route::post('/demo/users', [UserController::class, 'store'])->middleware('throttle:6,1,add-user');
+    Route::put('/demo/users/{crmId}/status', [UserController::class, 'status'])->middleware('throttle:10,1,user-status');
+    Route::delete('/demo/users/{crmId}', [UserController::class, 'destroy'])->middleware('throttle:6,1,delete-user');
+    Route::post('/demo/users/{crmId}/password', [PasswordController::class, 'resetUser'])->middleware('throttle:6,1,reset-password');
     Route::post('/demo/logout', [CrmDemoController::class, 'logout']);
     Route::put('/demo', [CrmDemoController::class, 'save']);
 }

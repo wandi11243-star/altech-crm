@@ -6,6 +6,7 @@ use App\Support\DemoData;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 /** Ganti password: tiap pengguna untuk akunnya sendiri, atau Owner untuk akun mana pun. */
 class PasswordController extends Controller
@@ -44,17 +45,20 @@ class PasswordController extends Controller
         $owner = $request->user();
         abort_unless($owner?->crm_id, 401);
         abort_unless($owner->role === 'owner', 403, 'Hanya Owner yang boleh mengganti password pengguna lain.');
-        $data = $request->validate(['password' => ['required', 'string', 'max:255', 'confirmed']]);
+        // Password Owner diminta setiap kali, supaya perangkat yang ditinggal terbuka tidak bisa dipakai.
+        $data = $request->validate(['current_password' => ['required', 'string', 'max:255']]);
+        if (! Hash::check($data['current_password'], $owner->password)) {
+            return response()->json(['message' => 'Password Anda salah.'], 422);
+        }
 
         $target = DB::table('users')->where('crm_id', $crmId)->first();
         abort_unless($target, 404, 'Pengguna tidak ditemukan.');
-        if ($problem = DemoData::passwordProblem($data['password'], $target->username, 8)) {
-            return response()->json(['message' => $problem], 422);
-        }
+        // Password baru dibuat server, ditampilkan sekali, dan hanya disimpan dalam bentuk hash.
+        $password = Str::password(12, symbols: false);
 
-        DB::transaction(function () use ($target, $data, $owner, $request) {
+        DB::transaction(function () use ($target, $password, $owner, $request) {
             DB::table('users')->where('id', $target->id)->update([
-                'password' => Hash::make($data['password']),
+                'password' => Hash::make($password),
                 'remember_token' => null,
                 'updated_at' => now(),
             ]);
@@ -65,6 +69,6 @@ class PasswordController extends Controller
             $sessions->delete();
         });
 
-        return response()->noContent();
+        return response()->json(['password' => $password])->header('Cache-Control', 'no-store');
     }
 }

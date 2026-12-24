@@ -47,21 +47,23 @@ class PasswordChangeTest extends TestCase
         $erpis = DB::table('users')->where('username', 'erpis')->first();
         DB::table('sessions')->insert(['id' => 'sesi-erpis', 'user_id' => $erpis->id, 'payload' => '', 'last_activity' => time()]);
 
+        $owner = ['current_password' => 'AltechDemo123!'];
+        $url = "/demo/users/{$erpis->crm_id}/password";
+
         $this->login('ricky');
-        $this->postJson("/demo/users/{$erpis->crm_id}/password", ['password' => 'Dari-Sales-2026', 'password_confirmation' => 'Dari-Sales-2026'])
-            ->assertForbidden();
+        $this->postJson($url, $owner)->assertForbidden();
         $this->assertTrue(Hash::check('AltechDemo123!', DB::table('users')->find($erpis->id)->password));
 
         $this->postJson('/demo/logout')->assertNoContent();
         $this->login('owner1');
-        $this->postJson("/demo/users/{$erpis->crm_id}/password", ['password' => 'Dari-Owner-2026', 'password_confirmation' => 'Dari-Owner-2026'])
-            ->assertNoContent();
-        $this->postJson('/demo/users/tidak-ada/password', ['password' => 'Dari-Owner-2026', 'password_confirmation' => 'Dari-Owner-2026'])
-            ->assertNotFound();
-        $this->postJson("/demo/users/{$erpis->crm_id}/password", ['password' => 'erpis', 'password_confirmation' => 'erpis'])
-            ->assertUnprocessable();
+        $this->postJson($url, [])->assertUnprocessable();
+        $this->postJson($url, ['current_password' => 'salah-sekali'])->assertUnprocessable()->assertJsonPath('message', 'Password Anda salah.');
+        $this->assertTrue(Hash::check('AltechDemo123!', DB::table('users')->find($erpis->id)->password));
+        $this->postJson('/demo/users/tidak-ada/password', $owner)->assertNotFound();
 
-        $this->assertTrue(Hash::check('Dari-Owner-2026', DB::table('users')->find($erpis->id)->password));
+        $password = $this->postJson($url, $owner)->assertOk()->assertHeader('Cache-Control', 'no-store, private')->json('password');
+        $this->assertSame(12, strlen($password));
+        $this->assertTrue(Hash::check($password, DB::table('users')->find($erpis->id)->password));
         $this->assertSame(0, DB::table('sessions')->where('user_id', $erpis->id)->count());
         $this->getJson('/demo')->assertOk()->assertJsonPath('me.role', 'owner');
     }
